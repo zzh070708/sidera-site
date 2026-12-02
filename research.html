@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<title>星阑归序 · 逐星研究实验</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath fill='%23d8b25c' d='M32 4l7.6 18.2L59 24l-14.5 12.6L48.8 56 32 45.4 15.2 56l4.3-19.4L5 24l19.4-1.8z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="research.css?v=20261128e">
+</head>
+<body>
+<header>
+  <div><a href="index.html">← 返回星空</a><h1>逐星研究实验</h1></div>
+  <p>固定目标 · 预注册 · 盲测 · 逐星判定 · 人工批准复测</p>
+</header>
+<main>
+  <div id="notice" class="notice">当前为协议演示环境。演示目标与预测不是真实观测结果；真实实验须由观察者亲自记录。</div>
+  <section>
+    <h2>1. 预注册批次与双点位预测卡</h2>
+    <div class="grid">
+      <label>批次 ID<input id="batchId" value="BATCH-20261113"></label>
+      <label>观测日期<input id="observationDate" type="date" value="2026-11-13"></label>
+      <label>时区<select id="timezone"><option value="+08:00">UTC+08:00</option><option value="Z">UTC</option></select></label>
+      <label>预测时刻（当地时间）<input id="predictionTime" type="time" value="22:00"></label>
+      <label>数据性质<select id="dataOrigin"><option value="simulated_demo">协议演示（非真实观测）</option><option value="real_protocol">真实协议记录</option></select></label>
+      <label>目标星 ID（每行一个）<textarea id="targetIds" rows="5" placeholder="HYG v4.0:12345"></textarea></label>
+    </div>
+    <button id="demoTargets">填入确定性演示目标</button>
+    <div class="grid">
+      <fieldset><legend>点位 A</legend><label>纬度<input id="latA" type="number" step="0.0001" value="41.1042"></label><label>经度<input id="lonA" type="number" step="0.0001" value="121.1069"></label><label>Bortle<input id="bortleA" type="number" min="1" max="9" value="4"></label><label>极限星等<input id="limitA" type="number" step="0.1" value="5.6"></label></fieldset>
+      <fieldset><legend>点位 B</legend><label>纬度<input id="latB" type="number" step="0.0001" value="39.9042"></label><label>经度<input id="lonB" type="number" step="0.0001" value="116.4074"></label><label>Bortle<input id="bortleB" type="number" min="1" max="9" value="8"></label><label>极限星等<input id="limitB" type="number" step="0.1" value="4.1"></label></fieldset>
+    </div>
+    <button id="createBatch" class="primary">冻结批次并生成两张预测卡</button>
+    <p id="batchStatus" role="status"></p>
+  </section>
+
+  <section>
+    <h2>2. 预测卡与盲测版</h2>
+    <label>选择预测卡<select id="cardSelect"></select></label>
+    <div class="actions"><button id="showCard">查看完整预测卡</button><button id="showBlind">查看盲测版</button><button id="downloadCard">下载当前卡 JSON</button></div>
+    <pre id="cardView">尚未生成预测卡。</pre>
+  </section>
+
+  <section>
+    <h2>3. 逐星观测记录</h2>
+    <div class="grid">
+      <label>预测卡<select id="obsCard"></select></label>
+      <label>目标星<select id="obsStar"></select></label>
+      <label>观察者 ID<input id="observerId" placeholder="observer-A"></label>
+      <label>实际观测时间（UTC）<input id="observedAt" type="datetime-local" step="1"></label>
+      <label>结果<select id="state"><option value="seen">看见</option><option value="not_seen">没看见</option><option value="unknown">不确定</option></select></label>
+      <label>云量<select id="cloud"><option value="clear">晴</option><option value="few">少云</option><option value="overcast">阴/多云</option></select></label>
+      <label>月亮<select id="moon"><option value="none">无月</option><option value="some">有月</option></select></label>
+      <label>暗适应（分钟）<input id="dark" type="number" min="0" value="25"></label>
+      <label>方法<select id="method"><option value="point">逐颗点数</option><option value="photo">照片回看</option><option value="sweep">扫一眼报约数</option></select></label>
+      <label>窗口<select id="window"><option value="fist">一拳宽窗口</option><option value="wide">窗口外也看了</option><option value="unsure">不确定</option></select></label>
+      <label>遮挡<select id="obstruction"><option value="none">无</option><option value="built">建筑/树木</option><option value="light">灯光直射</option></select></label>
+      <label>NELM 自评<input id="nelm" type="number" min="-2" max="8" step="0.1"></label>
+      <label>更正原记录 ID（可选）<input id="correctionOf"></label>
+      <label>更正理由（可选）<input id="correctionReason"></label>
+    </div>
+    <button id="saveObservation" class="primary">校验并保存记录</button>
+    <div class="actions"><button id="importJson">导入观测 JSON</button><button id="importCsv">导入观测 CSV</button><button id="exportObservations">导出观测 CSV</button><input id="fileInput" type="file" accept=".json,.csv,application/json,text/csv" hidden></div>
+    <p id="recordStatus" role="status"></p>
+  </section>
+
+  <section>
+    <h2>4. 确定性统计</h2>
+    <button id="analyze">按当前卡统计</button><button id="analyzeAll">按全部卡统计</button>
+    <div id="metrics" class="metrics"></div>
+    <pre id="analysisView"></pre>
+  </section>
+
+  <section>
+    <h2>5. 复测建议与人工审批</h2>
+    <div class="actions"><button id="baseline">生成规则基线建议</button><button id="validateAi">校验粘贴的 AI 建议</button></div>
+    <label>AI 结构化建议 JSON（不会自动发送任何数据）<textarea id="aiSuggestion" rows="10" placeholder="粘贴包含 requires_human_approval、evidence、retest_plan 的 JSON"></textarea></label>
+    <div class="grid"><label>复核人 ID<input id="reviewerId"></label><label>审批理由<input id="decisionReason"></label></div>
+    <div class="actions"><button id="accept">批准</button>
+      <button id="modify">修改后批准</button><button id="reject">拒绝</button><button id="exportDecision">导出审批记录</button></div>
+    <pre id="retestView"></pre>
+  </section>
+
+  <section>
+    <h2>6. 归档</h2>
+    <div class="actions"><button id="exportArchive">导出完整研究档案 JSON</button><button id="importArchive">导入完整研究档案</button></div>
+    <p class="muted">记录仅保存在当前浏览器。导出文件用于留档；更正通过新记录追加，不覆盖原记录。</p>
+  </section>
+</main>
+<script src="data/catalog.js?v=20261128e"></script>
+<script src="data/stars.js?v=20261128e"></script>
+<script src="core/research.js?v=20261128e"></script>
+<script src="core/predict.js?v=20261128e"></script>
+<script src="research-ui.js?v=20261128e"></script>
+</body>
+</html>

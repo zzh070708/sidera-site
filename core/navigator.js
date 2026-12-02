@@ -172,7 +172,7 @@
   window.addEventListener('resize', resize); resize();
 
   /* ---------- 领航员状态 ---------- */
-  var S = { glow: 1, speed: 1, scale: 0.76, hue: '#e8b654' };
+  var S = { glow: 1, speed: 1, scale: 1.32, hue: '#e8b654' };
   var cam = { yaw: 0.5, pitch: 0.18, dist: 9, tyaw: 0.5, tpitch: 0.18 };
   var spirit = { pos: { x: 0, y: 0, z: 0 }, rotY: 0, rotZ: 0, squash: 1, hop: 0, blink: 0, state: 'idle', stateT: 0, emotion: 'happy' };
   var nav = { x: 0, y: 0, tx: 0, ty: 0, vx: 0, vy: 0, size: 1 };
@@ -264,9 +264,9 @@
     var f = footRaw || foot;
     return { left: x - f.l, top: y - f.t, right: x + f.r, bottom: y + f.b };
   }
-  /* 比例站位：右侧天空带优先，主场景与左侧观测注记保持留白 */
-  var SPOTS = [[0.82, 0.34], [0.77, 0.56], [0.84, 0.71], [0.67, 0.42],
-               [0.88, 0.55], [0.70, 0.23]];
+  /* 比例站位：中央天空带优先，角落留给栖息（全被压住时的兜底） */
+  var SPOTS = [[0.42, 0.40], [0.50, 0.30], [0.34, 0.58], [0.50, 0.64],
+               [0.62, 0.46], [0.26, 0.30], [0.14, 0.72]];
   /* 绕目标点的环形候选：讲解位要贴着正在讲的控件，所以先在小环（130/210/300px × 八向）
      里找最近的空位，环上没有才铺全屏网格。 */
   var RING = (function () {
@@ -414,7 +414,7 @@
      全屏零重叠位置只剩一条 y∈[72,134] 的窄带，62px 高，而满尺寸剪影约 69px——
      「没有干净位」是几何事实，不是解算器偷懒。这种时候继续按满尺寸站着，
      就等于坐在内容上面；把体积收小一档再落位，让步看得见、遮挡看不见。
-     剪影随 nav.size 线性缩放（渲染口径 S.scale = 0.76 * nav.size），但实测 footRaw
+     剪影随 nav.size 线性缩放（渲染口径 S.scale = 1.32 * nav.size），但实测 footRaw
      要等下一帧才更新，而缩位必须当场决定，所以按比例换算出「假设尺寸」的四象限。 */
   /* 地板取到 0.62：760×430 那条净空带只有 62px，要「带 6px 呼吸余量」站进去
      框高就得 ≤50，满尺寸 69 对应 0.72 只够贴缝站下（上一版就停在这里，
@@ -1073,38 +1073,17 @@
     };
   }
   function narrate(best) {
-    if (!best || best.kind !== 'star' || !free || sceneBusy()) return;
-    var ground = isGround(), p;
-    if (ground) {
-      p = pickInfo(best.i);
-    } else {
-      var pos = (window.GX && GX.starPos) ? GX.starPos(best.i) : null;
-      var sp = { x: 0, y: 0 };
-      var info = (window.GX && GX.starInfo) ? GX.starInfo(best.i) : null;
-      var pr = panelRect();
-      if (!pos || !info || !window.screenPos || !window.screenPos(pos[0], pos[1], pos[2], sp)) p = null;
-      else if (sp.x < 28 || sp.x > W - 28 || sp.y < 62 || sp.y > H - 96 ||
-               (pr && sp.x > pr.left - 24 && sp.y > pr.top - 10 && sp.y < pr.bottom + 10)) p = null;
-      else p = { i: best.i, x: sp.x, y: sp.y, mag: info.mag, pc: info.distPc };
-    }
-    if (!p) {
-      setState('think', 2); setEmotion('think');
-      say(zh(best.i) + (ground ? ' 这会儿在地平线下或画面外——把天空转个方向，或等它升起来。' :
-        ' 这会儿在画面外——把宇宙视角转到它所在的方向再指一次。'), null, null, 7);
-      return;
-    }
-    beamIdx = ground ? best.i : -1; beamT = performance.now(); spotEl = null;
+    if (!best || best.kind !== 'star' || !free || !isGround() || sceneBusy()) return;
+    var p = pickInfo(best.i);
+    if (!p) { setState('think', 2); setEmotion('think'); say(zh(best.i) + ' 这会儿在地平线下或画面外——把天空转个方向，或等它升起来。', null, null, 7); return; }
+    beamIdx = best.i; beamT = performance.now(); spotEl = null;
     flyTo(p.x + (p.x > W * 0.5 ? -110 : 100), p.y - 62);
     setState('guide', 6); setEmotion('think');
     if (stopIdx === 1) advanceIf(1);
     var ly = (p.pc * 3.26156).toFixed(1);
-    if (ground) {
-      say(zh(best.i) + '：视星等 ' + p.mag.toFixed(2) + '，距离约 ' + ly + ' 光年（HYG v4.0 星表值）。此刻方位' +
-        azn(p.az) + ' ' + Math.round(p.az) + '° / 高度 ' + Math.round(p.alt) + '°，' + (p.visible ? '按当前 Bortle ' + bNow() + ' 模型可见。' :
-        '按当前 Bortle ' + bNow() + ' 模型已被灯光压住——把光害调暗一档它就回来了。'), '记住它', function () { markIt(best.i); }, 11);
-    } else {
-      say(zh(best.i) + '：视星等 ' + p.mag.toFixed(2) + '，距离约 ' + ly + ' 光年（HYG v4.0 星表值）。这是宇宙幕里的恒星展示位置，不用来判断你在地面能否看见。', null, null, 10);
-    }
+    say(zh(best.i) + '：视星等 ' + p.mag.toFixed(2) + '，距离约 ' + ly + ' 光年（HYG v4.0 实测）。此刻方位' +
+      azn(p.az) + ' ' + Math.round(p.az) + '° / 高度 ' + Math.round(p.alt) + '°，' + (p.visible ? '在 Bortle ' + bNow() + ' 下真能看见。' :
+      '在 Bortle ' + bNow() + ' 下已被灯光压住——把光害调暗一档它就回来了。'), '记住它', function () { markIt(best.i); }, 11);
   }
   /* 点空白天区：不编故事，只报「这附近画面里还有几颗此刻可见的星」 */
   var cCv = $('c'), downPt = null;
@@ -1318,7 +1297,7 @@
   }
 
   function renderNav(now) {
-    S.scale = 0.76 * nav.size;
+    S.scale = 1.32 * nav.size;
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
     cx = nav.x; cy = nav.y + navBob();
@@ -1755,14 +1734,12 @@
         alive = true; layer.style.display = 'block';
         S.hue = autoHue(bNow()); hueRGB = null;   /* 出生帧按当前场景取色，之后每帧跟随（hueStep） */
         /* 出生点也走同一套避让：面板可能已经开着（从别的节进来时不重开片头） */
-        var bp = placeBody(W * 0.82, H * 0.25, uiAvoid());
+        var bp = placeBody(W * 0.62, H * 0.3, uiAvoid());
         nav.x = nav.tx = bp.x; nav.y = nav.ty = bp.y;
         if (!greeted) {
           greeted = true;
           setState('wave', 2); setEmotion('happy');
-          say(W < 600 ? '我是星仔，今晚的领航员。要我带你飞一遍吗？' :
-            '我是星仔，今晚的领航员。我不待在框里——带你飞四站，把页面上那几个真控件都用一遍。',
-            '带我飞一遍', function () { startTour(0); }, 15);
+          say('我是星仔，今晚的领航员。我不待在框里——带你飞四站，把页面上那几个真控件都用一遍。', '带我飞一遍', function () { startTour(0); }, 15);
         }
       }
       update(dt, now);

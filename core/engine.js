@@ -18,9 +18,12 @@
   var SD = window.STAR_DATA || null;
   function b64bytes(b64) { var s = atob(b64), n = s.length, a = new Uint8Array(n); for (var i = 0; i < n; i++) a[i] = s.charCodeAt(i); return a; }
   function b64f32(b64) { return new Float32Array(b64bytes(b64).buffer); }
+  function b64i32(b64) { return new Int32Array(b64bytes(b64).buffer); }
   var STARS = null, REAL_N = 0;
   try {
-    if (SD) STARS = { n: SD.n, pos: b64f32(SD.pos), mag: b64bytes(SD.mag), bv: b64bytes(SD.bv), names: SD.names || {} };
+    if (SD) STARS = { n: SD.n, pos: b64f32(SD.pos), pmra: b64i32(SD.pmra_mas_e3),
+      pmdec: b64i32(SD.pmdec_mas_e3), pmKnown: b64bytes(SD.pm_known),
+      mag: b64bytes(SD.mag), bv: b64bytes(SD.bv), names: SD.names || {} };
   } catch (e) { STARS = null; }
   REAL_N = STARS ? STARS.n : 0;
 
@@ -120,9 +123,6 @@
   canvas.addEventListener('webglcontextrestored', function () {
     ctxLost = false;
     clearTimeout(ctxTimer);
-    /* 渲染器重建上下文后会丢清屏色，默认透明黑会把深蓝星空底变暗。
-       清屏色属于渲染状态，必须在恢复事件里重新应用。 */
-    renderer.setClearColor(0x030510, 1);
     if (window.GX && GX.clearSoftMsg) GX.clearSoftMsg();
   }, false);
 
@@ -352,13 +352,9 @@
   ];
   var PLANETS = window.PLANETS;
   var J2000MS = Date.UTC(2000, 0, 1, 12);
-  /* 默认 1 小时/秒：1 天/秒 时水星 88 天只要 88 秒就转完，轨道成了「转圈动画」，看不出位置关系。
-     面板高亮哪一枚由下面的 simSpeed() 读数决定，这里改初值不需要另改一处。 */
-  var SIM_MS = Date.now(), SIM_SPEED = 3600, SIM_PAUSED = false;
+  var SIM_MS = Date.now(), SIM_SPEED = 86400, SIM_PAUSED = false;
   window.simDays = function () { return (SIM_MS - J2000MS) / 86400000; };
   window.setSimSpeed = function (v) { SIM_SPEED = v; };
-  /* 当前档位的唯一事实源：面板要用它决定高亮哪一枚，避免「显示 1小时/秒、实际跑 1天/秒」 */
-  window.simSpeed = function () { return SIM_SPEED; };
   window.setSimPaused = function (v) { SIM_PAUSED = !!v; };
   window.setSimNow = function () { SIM_MS = Date.now(); };
   window.simClock = function () { return new Date(SIM_MS).toISOString().slice(0, 16).replace('T', ' ') + ' UTC'; };
@@ -436,45 +432,47 @@
   var target = new THREE.Vector3(0, 0, 0), tgtDist = 0;
   window.curTarget = null;
   var FLIGHT = null;
+  var lastFlightErrorPx = null;
+  function navigationIsLocked() {
+    return !!(FLIGHT && FLIGHT.locked) || !!(window.WARP && WARP.active());
+  }
   function easeInOutCubic(u) { return u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2; }
   function angLerp(a, b, u) { var d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return a + d * u; }
 
   /* flyTo({logD,az,el,target:[x,y,z],dur}) —— 唯一的运镜入口，禁止瞬移 */
   function flyTo(o) {
     o = o || {};
+    if (navigationIsLocked()) return false;
+    /* 手势命令触发的运镜锁定到本次命令；普通鼠标运镜仍可被随时打断。 */
+    var commandId = (window.GESTURE && GESTURE.commandActive()) ? GESTURE.commandId() : null;
+    var resolveFlight;
+    var done = new Promise(function (resolve) { resolveFlight = resolve; });
     /* 任何未声明 follow 的运镜，都必须先解除行星跟随；
        否则每帧跟随逻辑会把注视点覆盖回行星，飞向星空的镜头全部落空 */
     if (typeof o.follow !== 'number') curTarget = null;
-    var d1 = (typeof o.logD === 'number') ? Math.max(D_MIN, Math.min(D_MAX, o.logD)) : logD;
-    var a1 = (typeof o.az === 'number') ? o.az : az;
-    var e1 = (typeof o.el === 'number') ? Math.max(-1.53, Math.min(1.53, o.el)) : el;
-    var p1 = o.target ? new THREE.Vector3(o.target[0], o.target[1], o.target[2]) : target.clone();
-    /* 终点≈当前机位（已经站在地球上又点了一次「地球」）就别起飞：
-       这趟空飞画面一格都不动，却要占住 2.4 秒的运镜锁，用户读作「点了没反应/卡死」。
-       落位本身仍然生效（跟随关系照常建立），所以只是把没有位移的那段动画省掉。 */
-    var da = (a1 - az) % (Math.PI * 2);
-    if (da > Math.PI) da -= Math.PI * 2; if (da < -Math.PI) da += Math.PI * 2;
-    if (Math.abs(d1 - logD) < 5e-3 && Math.abs(da) < 1e-3 && Math.abs(e1 - el) < 1e-3 &&
-        p1.distanceTo(target) <= Math.max(1e-6, p1.length()) * 1e-3) {
-      FLIGHT = null;
-      if (typeof o.follow === 'number') curTarget = { kind: 'planet', pi: o.follow };
-      return;
-    }
     FLIGHT = {
       t0: performance.now(), dur: Math.max(600, o.dur || 2400),
-      d0: logD, d1: d1,
-      a0: az, a1: a1,
-      e0: el, e1: e1,
+      d0: logD, d1: (typeof o.logD === 'number') ? Math.max(D_MIN, Math.min(D_MAX, o.logD)) : logD,
+      a0: az, a1: (typeof o.az === 'number') ? o.az : az,
+      e0: el, e1: (typeof o.el === 'number') ? Math.max(-1.53, Math.min(1.53, o.el)) : el,
       p0: target.clone(),
-      p1: p1,
-      follow: (typeof o.follow === 'number') ? o.follow : null
+      p1: o.target ? new THREE.Vector3(o.target[0], o.target[1], o.target[2]) : target.clone(),
+      follow: (typeof o.follow === 'number') ? o.follow : null,
+      locked: commandId != null, commandId: commandId, stableFrames: 0,
+      resolve: resolveFlight
     };
+    return done;
   }
-  function cancelFlight() { FLIGHT = null; }
+  function cancelFlight() {
+    if (navigationIsLocked()) return false;
+    FLIGHT = null;
+    return true;
+  }
 
   /* ---------- 交互：拖动 / 滚轮 / 点选 ---------- */
   var drag = { on: false, x: 0, y: 0, sx: 0, sy: 0, armed: false };
   canvas.addEventListener('pointerdown', function (e) {
+    if (navigationIsLocked()) { e.preventDefault(); return; }
     drag.on = true; drag.armed = true;
     drag.x = e.clientX; drag.y = e.clientY; drag.sx = e.clientX; drag.sy = e.clientY;
     if (MODE !== 'ground') cancelFlight();
@@ -486,7 +484,7 @@
     try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
   });
   canvas.addEventListener('pointermove', function (e) {
-    if (!drag.on) return;
+    if (!drag.on || navigationIsLocked()) return;
     if (MODE === 'ground') {
       if (window.GROUND) GROUND.look(e.clientX - drag.x, e.clientY - drag.y);
       drag.x = e.clientX; drag.y = e.clientY; return;
@@ -497,6 +495,7 @@
   });
   canvas.addEventListener('wheel', function (e) {
     e.preventDefault();
+    if (navigationIsLocked()) return;
     if (MODE === 'ground') { if (window.GROUND) GROUND.zoom(e.deltaY); return; }
     cancelFlight();
     logD = Math.max(D_MIN, Math.min(D_MAX, logD + e.deltaY * 0.0022));
@@ -542,6 +541,7 @@
   window.pickAt = pickAt;
 
   canvas.addEventListener('click', function (e) {
+    if (navigationIsLocked()) return;
     if (!drag.armed) return;          // 只接受“真的按下去过”的点击，合成点击不得触发拾取
     drag.armed = false;
     if (MODE === 'ground') {
@@ -578,18 +578,14 @@
   window.setBortle = setBortle;
 
   /* 可见星统计（数据可视化模块的数据源，全部来自真实星表） */
-  var VIS_BANDS = null;
   function visStats() {
-    if (!VIS_BANDS) {
-      var out = [];
-      for (var b = 0; b < 9; b++) {
-        var lim = BORTLE_LIMIT[b], cnt = 0;
-        for (var i = 0; i < REAL_N; i++) { if (magOf(i) <= lim) cnt++; }
-        out.push({ bortle: b + 1, limit: lim, visible: cnt });
-      }
-      VIS_BANDS = out;
+    var out = [];
+    for (var b = 0; b < 9; b++) {
+      var lim = BORTLE_LIMIT[b], cnt = 0;
+      for (var i = 0; i < REAL_N; i++) { if (magOf(i) <= lim) cnt++; }
+      out.push({ bortle: b + 1, limit: lim, visible: cnt });
     }
-    return { total: REAL_N, bands: VIS_BANDS, current: BORTLE };
+    return { total: REAL_N, bands: out, current: BORTLE };
   }
 
   /* ---------- 星官高亮：金线连真实恒星 ---------- */
@@ -683,31 +679,6 @@
   function tick(now) {
     requestAnimationFrame(tick);
     var dt = now - last; if (!isFinite(dt) || dt < 0) dt = 0; if (dt > 100) dt = 100; last = now;
-
-    /* 连续运镜 —— 放在幕别与上下文检查之前，每一帧都推进。
-       原来这段在地面幕分支的 return 之后：只要有一趟运镜是在「已经切到地面幕」之后发出来的，
-       它就永远走不完，state().flying 恒真，手势层的运镜锁跟着把之后所有点按永久封死
-       ——用户看到的正是「点了、提示了、画面再也不动」。片头收尾就是这个时序：
-       endIntro() 立刻清 __SIDERA_INTRO__（导航栏因此现身、可以按了），
-       约 950ms 之后才 GX.setMode('ground')（app.js:1614 / 1628）。
-       这里全是纯数学（改 logD/az/el/target），不碰 GL 对象，先算后渲染没有副作用。 */
-    if (FLIGHT) {
-      var u = Math.min(1, (now - FLIGHT.t0) / FLIGHT.dur), e = easeInOutCubic(u);
-      logD = FLIGHT.d0 + (FLIGHT.d1 - FLIGHT.d0) * e;
-      az = angLerp(FLIGHT.a0, FLIGHT.a1, e);
-      el = FLIGHT.e0 + (FLIGHT.e1 - FLIGHT.e0) * e;
-      target.lerpVectors(FLIGHT.p0, FLIGHT.p1, e);
-      if (u >= 1) { var f = FLIGHT.follow; FLIGHT = null; if (f != null) curTarget = { kind: 'planet', pi: f }; }
-    }
-    /* 跟随行星：注视点同步其真实轨道位置 */
-    if (curTarget && curTarget.kind === 'planet') {
-      var tp = PLANETS[curTarget.pi].pos;
-      if (tp) { target.set(tp[0], tp[1], tp[2]); }
-    }
-    tgtDist = target.length();
-    /* planets3d.js 的聚焦取景需要这个距离；它读的是全局名，必须显式导出 */
-    window.tgtDist = tgtDist;
-
     if (ctxLost) return;   // 上下文丢失期间不渲染，等自动恢复；避免每帧抛错
 
     /* 地面仰望：独立场景与相机，共用同一个渲染器 */
@@ -723,6 +694,32 @@
       return;
     }
 
+    /* 连续运镜 */
+    if (FLIGHT) {
+      var u = Math.min(1, (now - FLIGHT.t0) / FLIGHT.dur), e = easeInOutCubic(u);
+      logD = FLIGHT.d0 + (FLIGHT.d1 - FLIGHT.d0) * e;
+      az = angLerp(FLIGHT.a0, FLIGHT.a1, e);
+      el = FLIGHT.e0 + (FLIGHT.e1 - FLIGHT.e0) * e;
+      target.lerpVectors(FLIGHT.p0, FLIGHT.p1, e);
+      if (u >= 1) {
+        var f = FLIGHT.follow;
+        if (f != null) curTarget = { kind: 'planet', pi: f };
+        if (!FLIGHT.locked) { var done = FLIGHT; FLIGHT = null; done.resolve(true); }
+      }
+    }
+    /* 先推进轨道，再计算跟随注视点与近景层变换，保证目标球和投影中心同帧。 */
+    if (!SIM_PAUSED) SIM_MS += dt * SIM_SPEED;
+    updateBodies(window.simDays());
+
+    /* 跟随行星：注视点同步其真实轨道位置 */
+    if (curTarget && curTarget.kind === 'planet') {
+      var tp = PLANETS[curTarget.pi].pos;
+      if (tp) { target.set(tp[0], tp[1], tp[2]); }
+    }
+    tgtDist = target.length();
+    /* planets3d.js 的聚焦取景需要这个距离；它读的是全局名，必须显式导出 */
+    window.tgtDist = tgtDist;
+
     var d = Math.pow(10, logD), s = RENDER_REF / d;
     nearLayer.scale.setScalar(s);
     nearLayer.position.copy(target).multiplyScalar(-s);
@@ -732,9 +729,6 @@
       nearGeo.setDrawRange(0, Math.min(cnt, REAL_N));
       if (structGeo) structGeo.setDrawRange(0, Math.max(0, cnt - REAL_N));
     }
-
-    if (!SIM_PAUSED) SIM_MS += dt * SIM_SPEED;
-    updateBodies(window.simDays());
 
     /* 银河尺度下抬高真实星点尺寸下限，保证星空可见；结构层单独克制 */
     var boost = Math.max(1, Math.min(4.0, 1.35 + 0.38 * logD));
@@ -808,6 +802,40 @@
     try { renderer.render(scene, camera); } catch (err) {
       if (!window.__GX_RENDER_ERR__) { window.__GX_RENDER_ERR__ = true; if (window.GX && GX.fatal) GX.fatal('渲染异常：' + (err && err.message ? err.message : err)); }
     }
+
+    if (FLIGHT && FLIGHT.locked && performance.now() - FLIGHT.t0 >= FLIGHT.dur) {
+      camera.updateMatrixWorld(true);
+      var lp = FLIGHT.follow != null ? PLANETS[FLIGHT.follow].pos : FLIGHT.p1;
+      var landingPos = lp && typeof lp.x === 'number' ? [lp.x, lp.y, lp.z] : lp;
+      var lsp = { x: 0, y: 0 };
+      var landingNdc = landingPos
+        ? new THREE.Vector3(landingPos[0], landingPos[1], landingPos[2])
+            .applyMatrix4(nearLayer.matrixWorld).project(camera)
+        : null;
+      var centered = !!landingNdc && isFinite(landingNdc.x) && isFinite(landingNdc.y) &&
+        isFinite(landingNdc.z) && landingNdc.z >= -1 && landingNdc.z <= 1;
+      if (centered) {
+        lsp.x = (landingNdc.x + 1) * 0.5 * window.innerWidth;
+        lsp.y = (1 - landingNdc.y) * 0.5 * window.innerHeight;
+      }
+      /* 面板避让会改变投影光心，落位误差必须相对实际相机中心计算。 */
+      lastFlightErrorPx = centered
+        ? Math.hypot(
+            lsp.x - (window.innerWidth / 2 -
+              (camera.view && camera.view.enabled
+                ? camera.view.offsetX * window.innerWidth / camera.view.fullWidth : 0)),
+            lsp.y - (window.innerHeight / 2 -
+              (camera.view && camera.view.enabled
+                ? camera.view.offsetY * window.innerHeight / camera.view.fullHeight : 0)))
+        : null;
+      FLIGHT.stableFrames = centered && lastFlightErrorPx <= 2 ? FLIGHT.stableFrames + 1 : 0;
+      if (FLIGHT.stableFrames >= 3) {
+        var landed = FLIGHT;
+        FLIGHT = null;
+        landed.resolve(true);
+      }
+    }
+
     if (window.WARP && WARP.active()) { try { WARP.update(now); WARP.render(renderer); } catch (e2) { WARP.finish(); } }
     frames++; tAcc += dt;
     if (tAcc >= 500) { fps = Math.round(frames * 1000 / tAcc); frames = 0; tAcc = 0; }
@@ -816,6 +844,7 @@
 
   /* ---------- 视口平移：面板打开时把主体移入安全区（只改投影矩阵，拾取/标签自动跟随） ---------- */
   function viewPan(dx, dy) {
+    if (navigationIsLocked() && (dx || dy)) return false;
     var w = window.innerWidth, h = window.innerHeight;
     if ((dx && Math.abs(dx) > 0.5) || (dy && Math.abs(dy) > 0.5)) camera.setViewOffset(w, h, dx || 0, dy || 0, w, h);
     else camera.clearViewOffset();
@@ -826,7 +855,7 @@
   if (window.GROUND && STARS) {
     try {
       GROUND.build({
-        renderer: renderer, pos: STARS.pos, realN: REAL_N,
+        renderer: renderer, pos: STARS.pos, pmra: STARS.pmra, pmdec: STARS.pmdec, pmKnown: STARS.pmKnown, realN: REAL_N,
         magOf: magOf, bvOf: bvOf, bvColor: bvColor,
         pick: PICK ? { pos: PICK.pts.geometry.attributes.position.array, mag: PICK.pts.geometry.attributes.aMag.array, idx: PICK.idx } : null
       });
@@ -837,6 +866,7 @@
   window.GX = {
     flyTo: flyTo, cancelFlight: cancelFlight, viewPan: viewPan,
     setMode: function (m) {
+      if (FLIGHT && FLIGHT.locked) return false;
       m = (m === 'ground') ? 'ground' : 'space';
       if (m === MODE) return;
       MODE = m; drag.on = false; drag.armed = false;
@@ -845,6 +875,7 @@
     mode: function () { return MODE; },
     /* 立即落位（不飞行）：开场需要一个已经就位的星际尺度机位 */
     setView: function (o) {
+      if (navigationIsLocked()) return false;
       o = o || {};
       if (typeof o.logD === 'number') logD = Math.max(D_MIN, Math.min(D_MAX, o.logD));
       if (typeof o.az === 'number') az = o.az;
@@ -855,18 +886,21 @@
     groundState: function () { return window.GROUND ? GROUND.state() : null; },
     /* 宇宙幕的「光圈」：绝对视距落位（手势直接给目标值，不累加增量） */
     setLogD: function (v) {
+      if (navigationIsLocked()) return false;
       if (typeof v !== 'number' || !isFinite(v)) return;
       cancelFlight();
       logD = Math.max(D_MIN, Math.min(D_MAX, v));
     },
     /* 绝对方位角（弧度）落位 */
     setAz: function (v) {
+      if (navigationIsLocked()) return false;
       if (typeof v !== 'number' || !isFinite(v)) return;
       cancelFlight();
       window.az = v;
     },
     /* 增量环视：手势「张掌滑动」与鼠标拖拽共用同一手感（az/el 增量，俯仰钳制） */
     rotateBy: function (daz, del) {
+      if (navigationIsLocked()) return false;
       if (typeof daz !== 'number' || !isFinite(daz)) daz = 0;
       if (typeof del !== 'number' || !isFinite(del)) del = 0;
       cancelFlight();
@@ -884,30 +918,48 @@
                mag: +magOf(i).toFixed(2), distPc: +Math.sqrt(Math.pow(STARS.pos[i*3],2)+Math.pow(STARS.pos[i*3+1],2)+Math.pow(STARS.pos[i*3+2],2)).toFixed(2) };
     },
     focusStar: function (i, dur) {
+      if (navigationIsLocked()) return false;
       curTarget = null;
       var p = [STARS.pos[i * 3], STARS.pos[i * 3 + 1], STARS.pos[i * 3 + 2]];
       var r = Math.sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]);
-      flyTo({ target: p, logD: Math.max(-3.0, Math.min(2.0, Math.log10(Math.max(r * 0.55, 0.4)))), dur: dur || 2600 });
+      return flyTo({ target: p, logD: Math.max(-3.0, Math.min(2.0, Math.log10(Math.max(r * 0.55, 0.4)))), dur: dur || 2600 });
     },
     focusPlanet: function (pi, dur) {
+      if (navigationIsLocked()) return false;
       var p = PLANETS[pi];
       /* 取景距离 = 日心距：planets3d 的跟随球尺寸按 tgtDist 比例膨胀（0.16–0.42），
          取景距离与之一致时，球体在屏幕上恒定约占三成视角，远近都稳定。 */
       var hp = p.pos ? Math.sqrt(p.pos[0] * p.pos[0] + p.pos[1] * p.pos[1] + p.pos[2] * p.pos[2]) : 1e-6;
-      flyTo({ target: p.pos, logD: Math.log10(Math.max(hp, 3e-8)), dur: dur || 2600, follow: pi });
+      return flyTo({ target: p.pos, logD: Math.log10(Math.max(hp, 3e-8)), dur: dur || 2600, follow: pi });
     },
     /* 注视点 = 太阳（原点），不是银心：银河幕以太阳系为中心，放大始终围绕太阳系收敛，
        不会漂到别的恒星区；太阳位置另有 SOL_ANCHOR「你在这里」标记保证银河尺度下可见。 */
-    galaxyView: function (dur) { curTarget = null; flyTo({ target: [0, 0, 0], logD: 4.5, az: 0.6, el: 0.95, dur: dur || 3000 }); },
-    solarView: function (dur) { curTarget = null; flyTo({ target: [0, 0, 0], logD: -4.0, az: az, el: 0.55, dur: dur || 2600 }); },
+    galaxyView: function (dur) {
+      if (navigationIsLocked()) return false;
+      curTarget = null; return flyTo({ target: [0, 0, 0], logD: 4.5, az: 0.6, el: 0.95, dur: dur || 3000 });
+    },
+    solarView: function (dur) {
+      if (navigationIsLocked()) return false;
+      curTarget = null; return flyTo({ target: [0, 0, 0], logD: -4.0, az: az, el: 0.55, dur: dur || 2600 });
+    },
     state: function () {
       return { logD: logD, az: az, el: el, fps: fps, stars: STARS ? STARS.n : 0, real: REAL_N,
                bortle: BORTLE, mw: galVis, flying: !!FLIGHT, drawn: nearGeo ? nearGeo.drawRange.count : 0,
                anchor: SOL_ANCHOR ? SOL_ANCHOR.visible : false,
-               target: curTarget, gl: renderer.getContext().constructor.name };
+               target: curTarget, gl: renderer.getContext().constructor.name,
+               navigationLocked: !!(FLIGHT && FLIGHT.locked), landingErrorPx: lastFlightErrorPx };
     },
+    navigationLocked: function () { return !!(FLIGHT && FLIGHT.locked); },
     canvas: canvas, renderer: renderer, scene: scene, camera: camera,
     onSelect: null, onBortle: null, fatal: null
   };
+  if (location.search.indexOf('selftest=1') >= 0) {
+    GX.__flight = function () {
+      return FLIGHT ? { age: performance.now() - FLIGHT.t0, dur: FLIGHT.dur,
+                        locked: FLIGHT.locked, follow: FLIGHT.follow,
+                        target: FLIGHT.p1.toArray(), stableFrames: FLIGHT.stableFrames } : null;
+    };
+    GX.__tick = tick;
+  }
   setBortle(1);
 })();

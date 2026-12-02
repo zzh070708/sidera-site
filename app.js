@@ -8,7 +8,7 @@
  * ==========================================================================*/
 (function () {
   'use strict';
-  window.__SIDERA_VER__ = '20261127i';
+  window.__SIDERA_VER__ = '20261128e';
   var $ = function (id) { return document.getElementById(id); };
   if (!window.GX) {
     var f = $('fatal'); f.style.display = 'block';
@@ -69,7 +69,7 @@
   ];
 
   /* ---------- 面板 / 导航 ---------- */
-  var SEC_TITLES = { light: '此刻头顶', poem: '意象归天', ask: '星问', data: '数据', solar: '太阳系', act: '今晚 · 意识到，然后行动', gear: '手机外设 · 同一内核的第二只手' };
+  var SEC_TITLES = { light: '此刻头顶', poem: '意象归天', ask: '星问', data: '数据', agent: '科研智能体', solar: '太阳系', act: '今晚 · 意识到，然后行动' };
   var curSec = 'light', panelOpen = false;
   /* 面板开合时主体移入安全区：补间而不是瞬移，收放才有连贯感 */
   var pan = { x: 0, y: 0, sx: 0, sy: 0, tx: 0, ty: 0, t0: 0, dur: 460, raf: 0 };
@@ -101,6 +101,7 @@
   /* 场景切换幕：压暗一层再换机位，不做「啪」一下的硬切 */
   var veilBusy = false;
   function sceneSwap(fn) {
+    if (window.GX && (GX.navigationLocked() || (window.WARP && WARP.active()))) return;
     var v = $('veil');
     if (!v || veilBusy) { fn(); return; }
     veilBusy = true;
@@ -121,6 +122,7 @@
     return (hh < 10 ? '0' : '') + hh + ':' + (mm < 10 ? '0' : '') + mm;
   }
   function toSpace() {
+    if (window.GX && GX.navigationLocked()) return;
     if (HUNT.show) huntStop();
     /* 手势不随场景切换而关闭：张掌滑动转向、捏合变焦在两幕是同一套手感，接着用 */
     if (splitOn) setSplit(false);
@@ -144,20 +146,22 @@
   }
   function openSec(sec) {
     if (HUNT.show) huntStop();
-    /* 离开诗词区只隐藏面板，不收起当前诗：刷新后仍可依据 poemId/poemState 恢复。 */
+    /* 离开「意象归天」时把诗单复位：否则下次进来还停在上一首诗，列表永远是隐藏的 */
+    if (sec !== 'poem' && curPoem) poemBack();
     curSec = sec;
     hideFirstHint();
     var secs = document.querySelectorAll('.sec');
     for (var i = 0; i < secs.length; i++) secs[i].classList.toggle('on', secs[i].id === 'sec-' + sec);
     var btns = document.querySelectorAll('#nav button');
     for (var j = 0; j < btns.length; j++) btns[j].classList.toggle('on', btns[j].getAttribute('data-sec') === sec);
+    var activeBtn = document.querySelector('#nav button[data-sec="' + sec + '"]');
+    if (activeBtn && activeBtn.scrollIntoView) activeBtn.scrollIntoView({ block: 'nearest', inline: 'center' });
     $('panelTitle').textContent = SEC_TITLES[sec];
     $('panel').classList.add('open'); panelOpen = true;
     applyPan();
     if (sec === 'data') drawViz();
     if (sec === 'light') { updateLightUI(); renderStarList(); renderVerify(); }
     if (sec === 'act') updateActUI();
-    if (sec === 'poem' && curPoem) GX.highlight({ stars: curPoem.stars, pairs: curPoem.pairs, names: curPoem.names });
     if (sec !== 'poem') GX.clearHighlight();
     syncWarpFab();
   }
@@ -170,6 +174,7 @@
   for (var ni = 0; ni < navBtns.length; ni++) {
     navBtns[ni].addEventListener('click', function () {
       var sec = this.getAttribute('data-sec');
+      if (sec === 'research') { location.href = 'research.html'; return; }
       if (sec === 'solar') { toSpace(); GX.solarView(2400); }
       if (sec === curSec && panelOpen) { closePanel(); return; }
       openSec(sec);
@@ -192,316 +197,19 @@
     });
   });
 
-  /* ---------- 共享体验状态（EX 不可用时保留原有主页功能） ---------- */
-  var G = window.GROUND || null;
-  var EX = window.SIDERA_EXPERIENCE || null;
-  var HOME_DEFAULT_CITY = '北京', HOME_DEFAULT_HOUR = 22, HOME_DEFAULT_BORTLE = 8;
-  var homeActTag = 'daily', homeSyncEnabled = false, homeResetting = false;
-  var homeContextTimer = 0, homeInitialBortle = HOME_DEFAULT_BORTLE, recentExpanded = false;
-  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
-  function roundQuarter(v) { return Math.round(v * 4) / 4; }
-  function isPrivateMode() { return !!(EX && EX.isPrivate && EX.isPrivate()); }
-  function homeNotify(message, duration) {
-    if (EX && EX.notify) { EX.notify(message, duration); return; }
-    if (GX.softMsg) {
-      GX.softMsg(message);
-      setTimeout(function () { if (GX.clearSoftMsg) GX.clearSoftMsg(); }, duration || 4500);
-    }
-  }
-  function findCity(name) {
-    if (!G || !name) return null;
-    for (var i = 0; i < G.cities.length; i++) if (G.cities[i].name === name) return G.cities[i];
-    return null;
-  }
-  function findCityByNameOrKey(value) {
-    var c = findCity(value);
-    if (c) return c;
-    if (value === 'beijing') return findCity('北京');
-    if (value === 'jinzhou') return findCity('锦州');
-    return null;
-  }
-  function readHomePrefs() {
-    try { return EX && EX.get ? EX.get('home') : null; } catch (e) { return null; }
-  }
-  function restoreHomePrefs() {
-    if (!G) return;
-    var p = readHomePrefs();
-    var c = findCity(p && p.city) || findCity(HOME_DEFAULT_CITY) || G.cities[0];
-    var h = p && isFinite(Number(p.hour)) ? clamp(Number(p.hour), 18, 29.5) : HOME_DEFAULT_HOUR;
-    G.setSite(c, h);
-    homeInitialBortle = p && isFinite(Number(p.bortle)) ? clamp(Math.round(Number(p.bortle)), 1, 9) : HOME_DEFAULT_BORTLE;
-    homeActTag = p && p.actTag === 'observe' ? 'observe' : 'daily';
-  }
-  function homeCityInfo() {
-    if (!G) return { key: '', name: HOME_DEFAULT_CITY, preset: false };
-    var st = G.state(), c = findCity(st.city);
-    return {
-      key: c && c.name === '北京' ? 'beijing' : (c && c.name === '锦州' ? 'jinzhou' : ''),
-      name: c ? c.name : (st.city || '自定义观测点'), preset: !!c
-    };
-  }
-  function currentHomeContext() {
-    var st = G ? G.state() : { hours: HOME_DEFAULT_HOUR }, info = homeCityInfo();
-    return { source: 'home', cityKey: info.key, cityName: info.name, hour: st.hours };
-  }
-  function persistHomeContext() {
-    if (!EX || !EX.patch || !G) return;
-    var st = G.state(), info = homeCityInfo();
-    EX.patch('home', {
-      city: info.preset ? info.name : '', hour: st.hours,
-      bortle: GX.getBortle(), actTag: homeActTag
-    });
-  }
-  function flushHomeSync() {
-    if (homeContextTimer) { clearTimeout(homeContextTimer); homeContextTimer = 0; }
-    if (!homeSyncEnabled || homeResetting || isPrivateMode() || !G) return;
-    persistHomeContext();
-    if (EX && EX.sendContext) EX.sendContext(currentHomeContext());
-  }
-  function scheduleHomeSync() {
-    if (!homeSyncEnabled || homeResetting || isPrivateMode()) return;
-    if (homeContextTimer) clearTimeout(homeContextTimer);
-    homeContextTimer = setTimeout(flushHomeSync, 500);
-  }
-  if (EX && EX.subscribe) EX.subscribe(function () {
-    if (isPrivateMode() && homeContextTimer) { clearTimeout(homeContextTimer); homeContextTimer = 0; }
-  });
-  if (EX && EX.onContext) EX.onContext(function (message) {
-    if (!message) return;
-    if (message.type === 'context') {
-      var context = message.context;
-      if (!G || !context || context.source !== 'city' || isPrivateMode()) return;
-      if (!isFinite(Number(context.at)) || Number(context.at) < Date.now() - 7 * 86400000) return;
-      var c = findCityByNameOrKey(context.cityKey);
-      if (!c || !isFinite(Number(context.hour))) return;
-      var h = clamp(Number(context.hour), 18, 29.5);
-      G.setSite(c, h);
-      if ($('citySel')) $('citySel').value = c.name;
-      if ($('hourRange')) $('hourRange').value = String(h);
-      if ($('hourVal')) $('hourVal').textContent = '今夜 ' + fmtHour(h);
-      updateLightUI(); updateActUI(); queueStarList(); renderVerify(); updateCityWalkLink();
-      persistHomeContext();
-      return;
-    }
-    if (message.type !== 'clear') return;
-    if (message.kind === 'recent') { recentExpanded = false; renderHomeRecent(); return; }
-    if (message.kind === 'all') clearKeyState();
-    clearPoemView();
-    resetHomeContrast(false, false);
-    renderHomeRecent(); renderPoemHistory();
-  });
-  function updateActTabs() {
-    var observe = homeActTag === 'observe';
-    var a = $('actObserve'), b = $('actDaily');
-    if (a) { a.classList.toggle('on', observe); a.setAttribute('aria-selected', observe ? 'true' : 'false'); }
-    if (b) { b.classList.toggle('on', !observe); b.setAttribute('aria-selected', observe ? 'false' : 'true'); }
-  }
-  function normalizeCityWalkHour(hour) {
-    var value = Number(hour);
-    if (!isFinite(value)) value = HOME_DEFAULT_HOUR;
-    return clamp(roundQuarter(value), 19, 28);
-  }
-  function buildCityWalkURL(hour) {
-    var link = $('cityWalkLink');
-    var href = link.getAttribute('href') || 'city-walk.html?v=20261127g';
-    var url = new URL(href, location.href);
-    var allowed = ['city', 'h', 'epoch', 'track', 't', 'v'];
-    /* 先收集再删除：边遍历边删会让相邻的无关参数被跳过。允许的参数也只保留第一份，避免重复。 */
-    var cleaned = new URLSearchParams();
-    allowed.forEach(function (key) {
-      var first = url.searchParams.get(key);
-      if (first !== null) cleaned.append(key, first);
-    });
-    url.search = cleaned.toString();
-    var info = homeCityInfo();
-    url.searchParams.set('city', info.key);
-    url.searchParams.set('h', String(normalizeCityWalkHour(hour)));
-    var route = Number(url.searchParams.get('t'));
-    if (!isFinite(route) || route < 0 || route > 1) route = 0;
-    url.searchParams.set('t', String(route));
-    return url;
-  }
-  function updateCityWalkLink() {
-    var link = $('cityWalkLink');
-    if (!link || !G) return;
-    var info = homeCityInfo();
-    if (info.key) {
-      link.href = buildCityWalkURL(G.state().hours).href;
-      link.removeAttribute('aria-disabled');
-      link.removeAttribute('role');
-      link.removeAttribute('tabindex');
-    } else {
-      /* 不支持的城市不留可导航回退地址；仍保留按钮语义以便点击或键盘唤出说明。 */
-      link.removeAttribute('href');
-      link.setAttribute('aria-disabled', 'true');
-      link.setAttribute('role', 'button');
-      link.tabIndex = 0;
-    }
-  }
-  function openCityWalk(e) {
-    if (e) e.preventDefault();
-    if (!G) return;
-    var info = homeCityInfo();
-    if (!info.key) {
-      homeNotify('漫游页暂无该城市模型；主页仍可使用自定义观测点。');
-      return;
-    }
-    var raw = Number(G.state().hours);
-    var normalized = normalizeCityWalkHour(raw);
-    if (!isFinite(raw) || raw < 19 || raw > 28) {
-      homeNotify('漫游页仅支持 19:00–28:00，已调整为 ' + fmtHour(normalized) + '。');
-    }
-    var url = buildCityWalkURL(normalized);
-    if (url.href !== location.href) location.href = url.href;
-  }
-  function resetHomeContrast(sendReset, persist) {
-    if (!G) return;
-    homeResetting = true;
-    if (homeContextTimer) { clearTimeout(homeContextTimer); homeContextTimer = 0; }
-    bortleTween = null;
-    if (typeof huntStop === 'function') huntStop();
-    if (typeof splitOn !== 'undefined' && splitOn && typeof setSplit === 'function') setSplit(false);
-    var c = findCity(HOME_DEFAULT_CITY) || G.cities[0];
-    G.setSite(c, HOME_DEFAULT_HOUR);
-    GX.setBortle(HOME_DEFAULT_BORTLE);
-    homeInitialBortle = HOME_DEFAULT_BORTLE;
-    homeActTag = 'daily';
-    if ($('citySel')) $('citySel').value = c.name;
-    if ($('hourRange')) $('hourRange').value = String(HOME_DEFAULT_HOUR);
-    if ($('hourVal')) $('hourVal').textContent = '今夜 ' + fmtHour(HOME_DEFAULT_HOUR);
-    updateActTabs();
-    updateLightUI(); updateActUI(); queueStarList(); renderVerify(); updateCityWalkLink();
-    if (EX) {
-      if (persist !== false && EX.patch) EX.patch('home', {
-        city: c.name, hour: HOME_DEFAULT_HOUR, bortle: HOME_DEFAULT_BORTLE, actTag: 'daily'
-      });
-      if (sendReset !== false && EX.sendReset) EX.sendReset();
-    }
-    homeResetting = false;
-  }
-  function clearKeyState() {
-    keyOptOut = true;
-    keyFromPrivate = false;
-    if ($('keyInput')) $('keyInput').value = '';
-    if ($('keyForget')) $('keyForget').textContent = '已清除';
-  }
-  function recentCity(item) {
-    return findCityByNameOrKey(item && item.city) || findCity(item && item.cityName);
-  }
-  function restoreRecentContext(item) {
-    if (!G || !item) return;
-    if (item.track !== 'real') {
-      homeNotify('历史轨道不能伪装成主页真实时段；请到城市漫游页查看。');
-      return;
-    }
-    var c = recentCity(item);
-    if (!c) { homeNotify('该对照的主页城市不可用，未切换当前对照。'); return; }
-    var h = isFinite(Number(item.hour)) ? clamp(Number(item.hour), 18, 29.5) : HOME_DEFAULT_HOUR;
-    G.setSite(c, h);
-    if ($('citySel')) $('citySel').value = c.name;
-    if ($('hourRange')) $('hourRange').value = String(h);
-    if ($('hourVal')) $('hourVal').textContent = '今夜 ' + fmtHour(h);
-    updateLightUI(); updateActUI(); queueStarList(); renderVerify(); updateCityWalkLink();
-    if (EX && EX.addRecent) EX.addRecent(item);
-    persistHomeContext();
-    if (EX && EX.sendContext) EX.sendContext(currentHomeContext());
-    renderHomeRecent();
-    homeNotify('已载入真实时段对照：' + c.name + ' ' + fmtHour(h) + '。');
-  }
-  function renderHomeRecent() {
-    var box = $('homeRecentList'), all = $('btnRecentAll');
-    if (!box) return;
-    var list = EX && EX.recent ? EX.recent() : [];
-    var shown = recentExpanded ? list.slice(0, 3) : list.slice(0, 1);
-    while (box.firstChild) box.removeChild(box.firstChild);
-    if (!shown.length) {
-      var empty = document.createElement('div'); empty.className = 'p-note';
-      empty.textContent = '暂无最近对照。'; box.appendChild(empty);
-    }
-    shown.forEach(function (item) {
-      var c = recentCity(item);
-      var row = document.createElement('div'); row.className = 'recent-item';
-      var label = document.createElement('div');
-      label.textContent = (c ? c.name : (item.cityName || item.city || '未知城市')) + ' ' +
-        fmtHour(Number(item.hour) || HOME_DEFAULT_HOUR) +
-        (item.track === 'history' ? ' · 历史轨道' : ' · 真实时段');
-      row.appendChild(label);
-      if (item.track === 'real') {
-        var load = document.createElement('button'); load.type = 'button'; load.textContent = '载入对照';
-        load.addEventListener('click', function () { restoreRecentContext(item); });
-        row.appendChild(load);
-      } else {
-        var note = document.createElement('small'); note.textContent = '不载入主页'; row.appendChild(note);
-      }
-      box.appendChild(row);
-    });
-    if (all) {
-      all.hidden = list.length <= 1;
-      all.textContent = recentExpanded ? '收起' : '查看全部（最多3条）';
-    }
-  }
-  (function bindHomeFlow() {
-    var cityWalk = $('cityWalkLink');
-    if (cityWalk) {
-      cityWalk.addEventListener('click', openCityWalk);
-      cityWalk.addEventListener('keydown', function (e) {
-        if (!cityWalk.hasAttribute('href') && (e.key === 'Enter' || e.key === ' ')) {
-          e.preventDefault(); cityWalk.click();
-        }
-      });
-    }
-    var reset = $('btnResetHome'), resetPanel = $('btnResetHomePanel');
-    if (reset) reset.addEventListener('click', function () { resetHomeContrast(true, true); });
-    if (resetPanel) resetPanel.addEventListener('click', function () { resetHomeContrast(true, true); });
-    var data = $('btnDataHome');
-    if (data) data.addEventListener('click', function () {
-      if (!EX || !EX.dataDialog) { homeNotify('共享状态模块未加载，本机数据功能暂不可用。'); return; }
-      EX.dataDialog({ onReset: function (kind) {
-        if (kind === 'all') clearKeyState();
-        if (kind === 'recent') recentExpanded = false;
-        if (kind !== 'recent') {
-          clearPoemView();
-          resetHomeContrast(false, false);
-        }
-        renderHomeRecent(); renderPoemHistory();
-      } });
-    });
-    var observe = $('actObserve'), daily = $('actDaily');
-    if (observe) observe.addEventListener('click', function () { setHomeActTag('observe'); });
-    if (daily) daily.addEventListener('click', function () { setHomeActTag('daily'); });
-    var recent = $('btnRecentHome'), panel = $('homeRecent');
-    if (recent && panel) recent.addEventListener('click', function () {
-      panel.hidden = !panel.hidden;
-      recent.setAttribute('aria-expanded', panel.hidden ? 'false' : 'true');
-      if (!panel.hidden) renderHomeRecent();
-    });
-    var close = $('btnRecentClose');
-    if (close) close.addEventListener('click', function () {
-      if (panel) panel.hidden = true;
-      if (recent) recent.setAttribute('aria-expanded', 'false');
-    });
-    var all = $('btnRecentAll');
-    if (all) all.addEventListener('click', function () {
-      recentExpanded = !recentExpanded;
-      renderHomeRecent();
-    });
-  })();
-
   /* ---------- 地点 / 时刻（离线城市表 + 任意经纬度，零权限） ---------- */
+  var G = window.GROUND || null;
   (function () {
     var sel = $('citySel');
     if (!G) { sel.style.display = 'none'; $('hourRange').style.display = 'none'; return; }
-    restoreHomePrefs();
     G.cities.forEach(function (c) {
       var o = document.createElement('option');
       o.textContent = c.name; o.value = c.name;
       sel.appendChild(o);
     });
-    sel.value = G.state().city;
     var gh = G.state().hours;
     $('hourRange').value = String(gh);
     $('hourVal').textContent = '今夜 ' + fmtHour(gh);
-    updateActTabs(); updateCityWalkLink();
 
     /* 预设城市之外的人（老家院子、学校楼顶）自己填经纬度。
        坐标校验与半球识别在 core/m1.js 的纯函数 parsePlace 里，有单测；这里只管换站与显示。 */
@@ -511,8 +219,6 @@
       updateLightUI();
       updateActUI();
       queueStarList();                                // 其中含 200ms debounce 的 renderVerify()
-      updateCityWalkLink();
-      scheduleHomeSync();
       var st = G.state();
       if (tag) tag.textContent = places[st.city] ? '当前：自定义点 ' + st.city : '';
     }
@@ -597,22 +303,18 @@
     if (!lost.length) {
       /* 锚星本身都是全天最亮的那些，市中心也还看得见——真正被吞掉的是暗星与银河。
          绝不能因为「锚星没丢」就说「天空没事」，那是把话说漂亮而不是说实话。 */
-      el.textContent = '诗句里的锚星都是全天最亮的星，在当前模型口径下仍达到可见阈值；但按当前模型口径，头顶另有 ' +
-        lostN.toLocaleString() + ' 颗原本肉眼可见的星已低于可见阈值' +
-        (band.limit <= 5.6 ? '，银河结构也低于当前模型可见阈值——诗句里的「河汉」在此口径下不可见。' : '，银河结构仍在可见范围内。');
+      el.textContent = '诗句里的锚星都是全天最亮的星，灯再亮也吞不掉它们；但此刻头顶另有 ' +
+        lostN.toLocaleString() + ' 颗原本肉眼可见的星已经消失' +
+        (band.limit <= 5.6 ? '，银河也被城市灯光洗白——诗句里的「河汉」再也看不见了。' : '，银河尚在。');
     } else {
-      el.textContent = '按当前模型口径已低于可见阈值：' + lost.join('；') + '。它们不是熄灭了，而是不再计入此刻的可见恒星。';
+      el.textContent = '此刻已被吞没：' + lost.join('；') + '。它们不是熄灭了，是被城市的灯光盖住了。';
     }
     var fh = $('firstHint');
     if (fh && fh.classList.contains('show')) setHintText(b, vis);
     if (splitOn) splitLabels();
     gestRead();
   }
-  GX.onBortle = function () {
-    updateLightUI(); updateActUI(); updateTopbar(); queueStarList();
-    scheduleHomeSync(); scheduleActionUpdate();
-    if (HUNT.show && HUNT.on) huntReBortle();
-  };
+  GX.onBortle = function () { updateLightUI(); updateActUI(); updateTopbar(); queueStarList(); if (HUNT.show && HUNT.on) huntReBortle(); };
   $('bortle').addEventListener('input', function () { bortleTween = null; GX.setBortle(+this.value); });
 
   /* ---------- 手势读数 ----------
@@ -630,17 +332,16 @@
     var el = $('gestRead');
     if (!el) return;
     if (!(window.GESTURE && GESTURE.active())) { if (el.textContent) setLines(el, []); return; }
-    var b = GX.getBortle();
+    var b = GX.getBortle(), st = GX.visStats();
+    if (!gestBase) gestBase = { b: b };
+    var baseB = gestBase.b;
+    var visAt = function (bb) {
+      if (!G || !G.visibleStats) return st.bands[bb - 1].visible;
+      return G.visibleStats(st.bands[bb - 1].limit).visible;
+    };
+    var vis = visAt(b), baseVis = visAt(baseB);
     var head, body, note = '';
     if (GX.mode() === 'ground') {
-      var st = GX.visStats();
-      if (!gestBase) gestBase = { b: b };
-      var baseB = gestBase.b;
-      var visAt = function (bb) {
-        if (!G || !G.visibleStats) return st.bands[bb - 1].visible;
-        return G.visibleStats(st.bands[bb - 1].limit).visible;
-      };
-      var vis = visAt(b), baseVis = visAt(baseB);
       head = 'Bortle ' + b + ' · ' + BORTLE_NAMES[b - 1];
       body = '头顶可见 ' + vis.toLocaleString() + ' 颗 · 比暗空少 ' +
         Math.max(0, visAt(1) - vis).toLocaleString() + ' 颗';
@@ -677,7 +378,7 @@
     splitTag.querySelector('.r').textContent = '此刻 · Bortle ' + info.bortle + ' · ' + info.nowVisible.toLocaleString() + ' 颗';
     var gone = Math.max(0, Math.round(100 * (1 - info.nowVisible / Math.max(1, info.darkVisible))));
     $('splitStat').textContent = '左手边 ' + info.darkVisible.toLocaleString() + ' 颗，右手边 ' +
-      info.nowVisible.toLocaleString() + ' 颗 —— 同一天空，按当前模型口径有 ' + gone + '% 的可见恒星低于阈值。';
+      info.nowVisible.toLocaleString() + ' 颗 —— 同一天空，' + gone + '% 的星被灯光盖掉了。';
   }
   function setSplit(on) {
     if (!G) return;
@@ -698,8 +399,8 @@
      卡上若还写着旧读数，同一块屏幕上就同时出现两套真相。 */
   function setHintText(b, vis) {
     $('fhTitle').textContent = 'Bortle ' + b + ' · ' + BORTLE_NAMES[b - 1];
-    $('fhText').textContent = '此刻头顶有 ' + vis.toLocaleString() + ' 颗恒星达到当前模型可见阈值。' +
-      '其余恒星并未消失，只是低于这片天空的可见阈值。';
+    $('fhText').textContent = '此刻头顶只剩 ' + vis.toLocaleString() + ' 颗肉眼可见的星。' +
+      '不一定是今晚运气差——是城市的灯把其余的都盖住了。';
   }
   function showFirstHint() {
     /* 只在地面幕讲「头顶的光害」；片头收尾的延时回调可能在观众已进宇宙幕后才到点，
@@ -741,71 +442,10 @@
   /* ---------- 今晚：意识到 → 行动 ----------
      主线是「你今晚的天空」：先用真实星数把个人损失摆出来，再讲三层伤害（标证据强度），
      最后把行动按真实量级分成 个人→集体→政策 三档——个人是参与，不是解决。 */
-  var homeActionTimer = 0, homeActionSignature = '';
-  function homeDaylight() {
-    if (!G) return false;
-    var st = G.state();
-    var d = new Date(st.predictedAt);
-    if (isNaN(d.getTime())) return st.hours < 19 || st.hours > 28;
-    var year = d.getUTCFullYear();
-    var doy = Math.floor((d.getTime() - Date.UTC(year, 0, 0)) / 86400000);
-    var decl = 23.44 * Math.sin(2 * Math.PI * (284 + doy) / 365) * Math.PI / 180;
-    var lat = Number(st.lat) * Math.PI / 180;
-    var ha = (Number(st.hours) - 12) * 15 * Math.PI / 180;
-    var alt = Math.asin(Math.sin(lat) * Math.sin(decl) + Math.cos(lat) * Math.cos(decl) * Math.cos(ha));
-    return alt > -0.833 * Math.PI / 180;
-  }
-  function homeActionKey() {
-    if (!G) return '';
-    var b = GX.getBortle();
-    var band = b <= 3 ? 'dark' : (b <= 6 ? 'mid' : 'bright');
-    return [G.state().city, band, homeDaylight() ? 'day' : 'night', homeActTag].join('|');
-  }
-  function scheduleActionUpdate() {
-    if (homeActionTimer) clearTimeout(homeActionTimer);
-    homeActionTimer = setTimeout(renderActionList, 500);
-  }
-  function setHomeActTag(tag) {
-    tag = tag === 'observe' ? 'observe' : 'daily';
-    if (homeActTag === tag) return;
-    homeActTag = tag;
-    updateActTabs();
-    if (EX && EX.patch) EX.patch('home', { actTag: tag });
-    scheduleHomeSync();
-    scheduleActionUpdate();
-  }
-  function renderActionList() {
-    homeActionTimer = 0;
-    var box = $('actList');
-    if (!box) return;
-    var key = homeActionKey();
-    if (key === homeActionSignature) return;
-    homeActionSignature = key;
-    while (box.firstChild) box.removeChild(box.firstChild);
-    if (EX && EX.actionsFor) {
-      var items = EX.actionsFor(GX.getBortle(), 'real', homeDaylight(), homeActTag).items;
-      items.forEach(function (text, index) {
-        var div = document.createElement('div'); div.className = 'act-item';
-        var t = document.createElement('div'); t.className = 't';
-        t.textContent = (index + 1) + '. ' + text;
-        div.appendChild(t); box.appendChild(div);
-      });
-      return;
-    }
-    /* 共享模块缺失时保留原有行动卡结构与内容，不阻断主页。 */
-    ACTS.forEach(function (a) {
-      var div = document.createElement('div'); div.className = 'act-item';
-      var t = document.createElement('div'); t.className = 't'; t.textContent = a.t;
-      var tier = document.createElement('span'); tier.className = 'tier'; tier.textContent = a.tier;
-      t.appendChild(tier);
-      var d = document.createElement('div'); d.className = 'd'; d.textContent = a.d;
-      div.appendChild(t); div.appendChild(d); box.appendChild(div);
-    });
-  }
   function updateActUI() {
     var lead = $('actNow');
     if (!G) {
-      if (lead) lead.textContent = '选择一座城市、一个时刻，本站会按真实星表算出：你头顶本来该有多少颗星，此刻又有多少颗低于当前模型可见阈值。';
+      if (lead) lead.textContent = '选择一座城市、一个时刻，本站会按真实星表算出：你头顶本来该有多少颗星，此刻又被灯光盖掉了多少。';
       $('actIf').textContent = '';
       return;
     }
@@ -823,14 +463,13 @@
       var b2 = document.createElement('b'); b2.textContent = now.toLocaleString(); lead.appendChild(b2);
       lead.appendChild(document.createTextNode(' 颗——'));
       var b3 = document.createElement('b'); b3.textContent = lost.toLocaleString(); lead.appendChild(b3);
-      lead.appendChild(document.createTextNode(' 颗按当前模型口径低于可见阈值' + (mwGone ? '，银河结构也低于当前模型可见阈值。' : '。')));
+      lead.appendChild(document.createTextNode(' 颗被城市的灯光盖掉了' + (mwGone ? '，连银河也被洗白。' : '。')));
     }
     var rural = G.visibleStats(6.1).visible;               // Bortle 4 的极限星等 6.1
     $('actIf').textContent = '如果' + gs.city + '今夜是 Bortle 4（乡村天空），同一时刻头顶可见 ' +
       rural.toLocaleString() + ' 颗星，而此刻只有 ' + now.toLocaleString() + ' 颗——多出来的 ' +
-      Math.max(0, rural - now).toLocaleString() + ' 颗，就是当前模型估计的灯光可见性损失。' +
+      (rural - now).toLocaleString() + ' 颗，就是灯光替你关掉的那部分宇宙。' +
       '（这是按真实星表与当前时刻做的推演，不是对现实的承诺：一盏灯改不了整座城的天空。）';
-    scheduleActionUpdate();
   }
   /* 行动按真实量级分档：个人能做的是「参与」，集体与政策才是真正减光污染的杠杆。
      不夸大个人作用，也不把观众晾在无力感里——给出从近到远、可逐级放大的路径。 */
@@ -840,7 +479,18 @@
     { tier: '集体 · 放大', t: '让一个社区先暗下来', d: '推动小区物业、商铺关掉朝天的射灯和彻夜亮着的招牌，把「暗夜友好」变成业主公约。一个社区的改变，比一户人家大得多，也最能带动周边。' },
     { tier: '政策 · 根本', t: '支持照明法规与暗夜保护', d: '真正能减光污染的是法律与照明规划。这根杠杆刚刚变硬：2026 年 8 月 15 日施行的《生态环境法典》专设「光污染防治」一章，首次在国家法律层面系统规制光污染；2022 年新修改的《上海市环境保护条例》则最早把光污染写入地方性法规并设罚则。关注你所在城市的执法与照明规划修订，支持暗夜保护地——个人行动汇入法律，天空才真的回得来。' }
   ];
-  renderActionList();
+  (function () {
+    var box = $('actList');
+    ACTS.forEach(function (a) {
+      var div = document.createElement('div'); div.className = 'act-item';
+      var t = document.createElement('div'); t.className = 't'; t.textContent = a.t;
+      var tier = document.createElement('span'); tier.className = 'tier'; tier.textContent = a.tier;
+      t.appendChild(tier);
+      var d = document.createElement('div'); d.className = 'd'; d.textContent = a.d;
+      div.appendChild(t); div.appendChild(d);
+      box.appendChild(div);
+    });
+  })();
 
   /* 双联明信片：直接用分屏那一帧，左右两半同源同刻，不是拼图。
      buildCard 只管排版出画（探针可单独调用取证），makeCard 只管下载。 */
@@ -934,81 +584,8 @@
     div.addEventListener('click', function () { activatePoem(p); });
     listEl.appendChild(div);
   });
-  function findPoemById(id) {
-    for (var i = 0; i < poems.length; i++) if (poems[i].id === id) return poems[i];
-    return null;
-  }
-  function poemContext() {
-    var st = G ? G.state() : { hours: HOME_DEFAULT_HOUR };
-    return { city: st.city || HOME_DEFAULT_CITY, track: 'real', hour: st.hours };
-  }
-  function recordCurrentPoem(open) {
-    if (!curPoem || !EX || !EX.recordPoem) return;
-    EX.recordPoem(curPoem.id, poemContext(), open);
-    renderPoemHistory();
-  }
-  function restorePoemContext(item) {
-    if (!G || !item) return;
-    if (item.track !== 'real') {
-      homeNotify('历史轨道不能作为主页真实时段恢复；请到城市漫游页查看。');
-      return;
-    }
-    var c = findCityByNameOrKey(item.city) || findCity(item.cityName);
-    if (!c) { homeNotify('该诗词记录的主页城市不可用，未切换当前对照。'); return; }
-    var h = isFinite(Number(item.hour)) ? clamp(Number(item.hour), 18, 29.5) : HOME_DEFAULT_HOUR;
-    G.setSite(c, h);
-    if ($('citySel')) $('citySel').value = c.name;
-    if ($('hourRange')) $('hourRange').value = String(h);
-    if ($('hourVal')) $('hourVal').textContent = '今夜 ' + fmtHour(h);
-    updateLightUI(); updateActUI(); queueStarList(); renderVerify(); updateCityWalkLink();
-    scheduleHomeSync();
-    homeNotify('已恢复诗词浏览时的城市与真实时段；未切换诗词，也未恢复历史年代。');
-  }
-  function renderPoemHistory() {
-    var wrap = $('poemHistory'), box = $('poemHistoryList');
-    if (!wrap || !box) return;
-    var list = EX && EX.poemHistory ? EX.poemHistory() : [];
-    while (box.firstChild) box.removeChild(box.firstChild);
-    wrap.hidden = !list.length;
-    list.forEach(function (item) {
-      var p = findPoemById(item.id), c = recentCity(item);
-      var row = document.createElement('div'); row.className = 'poem-history-item';
-      var label = document.createElement('div');
-      label.textContent = (p ? p.title : item.id) + ' · ' +
-        (item.track === 'history' ? '历史轨道' : (c ? c.name : (item.city || '主页')) + ' ' + fmtHour(Number(item.hour) || HOME_DEFAULT_HOUR));
-      row.appendChild(label);
-      if (item.track === 'real') {
-        var restore = document.createElement('button'); restore.type = 'button';
-        restore.textContent = '恢复当时对照';
-        restore.addEventListener('click', function () { restorePoemContext(item); });
-        row.appendChild(restore);
-      } else {
-        var note = document.createElement('span'); note.textContent = '仅城市页查看'; row.appendChild(note);
-      }
-      box.appendChild(row);
-    });
-  }
-  function clearPoemView() {
-    curPoem = null;
-    if ($('poemView')) $('poemView').style.display = 'none';
-    var items = listEl.querySelectorAll('.poem-item');
-    for (var i = 0; i < items.length; i++) { items[i].style.display = 'block'; items[i].classList.remove('on'); }
-    GX.clearHighlight();
-  }
-  function restorePoemDisplay() {
-    var p = readHomePrefs();
-    if (!p || !p.poemId) return;
-    var hasState = p.poemState && typeof p.poemState === 'object' &&
-      Object.prototype.hasOwnProperty.call(p.poemState, p.poemId);
-    var state = hasState ? p.poemState[p.poemId] : p.poemOpen;
-    if (!state) return;
-    var poem = findPoemById(p.poemId);
-    if (poem) { activatePoem(poem, true); openSec('poem'); }
-  }
-  renderPoemHistory();
-  function activatePoem(p, restoring) {
+  function activatePoem(p) {
     curPoem = p;
-    if (!restoring) recordCurrentPoem(true);
     toSpace();   // 诗锚在赤道坐标里，飞不过去就只能在地面视角里干等
     var items = listEl.querySelectorAll('.poem-item');
     for (var i = 0; i < items.length; i++) items[i].style.display = 'none';
@@ -1050,8 +627,6 @@
     GX.highlight({ stars: p.stars, pairs: p.pairs, names: p.names });
   }
   function poemBack() {
-    if (curPoem && EX && EX.setPoemOpen) EX.setPoemOpen(curPoem.id, false);
-    else recordCurrentPoem(false);
     curPoem = null;
     $('poemView').style.display = 'none';
     var items = listEl.querySelectorAll('.poem-item');
@@ -1159,43 +734,26 @@
   }
   /* Key 生命周期：输入框是唯一事实来源。清空输入＝本机立即删除 Key（旧实现清空后
      仍回读 localStorage 里的旧 Key，用户以为已离线，实际还在外发——已修）。 */
-  var keyOptOut = false, keyPrivacyNoticed = false, keyFromPrivate = false;
-  function notifyKeyPrivate() {
-    if (keyPrivacyNoticed) return;
-    keyPrivacyNoticed = true;
-    homeNotify('隐私模式：Key 仅用于当前页面，不会写入或改动本机存储。');
-  }
+  var keyOptOut = false;
   function getKey() {
     try {
       if (keyOptOut) return '';
       var inp = $('keyInput').value.trim();
-      if (inp) {
-        if (isPrivateMode()) { keyFromPrivate = true; notifyKeyPrivate(); }
-        else if (!keyFromPrivate) localStorage.setItem('gx_ds_key', inp);
-        return inp;
-      }
-      if (isPrivateMode()) return '';
+      if (inp) { localStorage.setItem('gx_ds_key', inp); return inp; }
       return localStorage.getItem('gx_ds_key') || '';
     } catch (e) { return ''; }
   }
   $('keyInput').addEventListener('input', function () {
     if (!this.value.trim()) {
-      keyOptOut = true; keyFromPrivate = false;
-      if (isPrivateMode()) notifyKeyPrivate();
-      else { try { localStorage.removeItem('gx_ds_key'); } catch (e) {} }
-    } else {
-      keyOptOut = false;
-      keyFromPrivate = isPrivateMode();
-      if (isPrivateMode()) notifyKeyPrivate();
-    }
+      keyOptOut = true;
+      try { localStorage.removeItem('gx_ds_key'); } catch (e) {}
+    } else { keyOptOut = false; }
   });
   var keyForget = $('keyForget');
   if (keyForget) keyForget.addEventListener('click', function () {
-    $('keyInput').value = ''; keyOptOut = true; keyFromPrivate = false;
-    var privateMode = isPrivateMode();
-    if (privateMode) notifyKeyPrivate();
-    else { try { localStorage.removeItem('gx_ds_key'); } catch (e) {} }
-    keyForget.textContent = privateMode ? '本次已停用' : '已清除';
+    $('keyInput').value = ''; keyOptOut = true;
+    try { localStorage.removeItem('gx_ds_key'); } catch (e) {}
+    keyForget.textContent = '已清除';
     setTimeout(function () { keyForget.textContent = '清除 Key'; }, 1800);
   });
   function extend(q, context, key) {
@@ -1232,9 +790,7 @@
   }
   $('askBtn').addEventListener('click', function () { var q = $('askInput').value.trim(); if (q) answer(q); });
   $('askInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') { var q = this.value.trim(); if (q) answer(q); } });
-  if (!isPrivateMode()) {
-    try { var saved = localStorage.getItem('gx_ds_key'); if (saved) $('keyInput').value = saved; } catch (e) {}
-  }
+  try { var saved = localStorage.getItem('gx_ds_key'); if (saved) $('keyInput').value = saved; } catch (e) {}
 
   /* ---------- 数据可视化：Bortle × 可见星数（真实星表实时统计） ---------- */
   function drawViz() {
@@ -1291,13 +847,9 @@
     solarEl.appendChild(btn);
   });
   var speedEl = $('speedRow');
-  var SPEEDS = [[1, '真实流速'], [3600, '1小时/秒'], [86400, '1天/秒'],
-                [2592000, '1月/秒'], [31557600, '1年/秒']];
-  /* 高亮档取自引擎读数，不写第二份常量：面板说的和天上跑的必须是同一件事 */
-  var curSpeed = simSpeed();
-  SPEEDS.forEach(function (sp) {
+  [[1, '真实流速'], [86400, '1天/秒'], [2592000, '1月/秒'], [31557600, '1年/秒']].forEach(function (sp, i) {
     var btn = document.createElement('button');
-    btn.className = 'btn' + (sp[0] === curSpeed ? '' : ' ghost'); btn.style.margin = '0 8px 8px 0';
+    btn.className = 'btn' + (i === 1 ? '' : ' ghost'); btn.style.margin = '0 8px 8px 0';
     btn.textContent = sp[1];
     btn.addEventListener('click', function () {
       setSimSpeed(sp[0]); setSimPaused(false);
@@ -1507,105 +1059,79 @@
 
   /* ---------- 出门核对：把可证伪性交回用户 ----------
      确定性预测：以某颗星为中心、伸臂一拳宽（直径 10°，即角半径 5°）的天区窗口，此刻肉眼可见几颗。
-     计数口径由 GROUND.windowCount 统一给出（地平线硬门控 + 大气消光 + Bortle 极限星等），
-     屏幕只做额外的视觉渐隐，不参与预测计数。
+     口径与屏幕渲染完全同一套（相同消光公式、相同 Bortle 门限），用户出门可数、可打脸。
      窗口数字一律取自内核（GROUND.windowCount 的默认角半径 + fistWidth 的拳宽），
      文案不再自己写死角度——2026-11-13 口径审查查出文案与实算各说各话：
      文案写「一拳宽≈10°」，内核却按 10° 角半径取窗（直径 20°、面积 4 倍），对外预测被放大 4.5 倍。 */
-  var verifyInfo = null, verifyDirty = false;
+  var verifyInfo = null;
+  /* 「换一局」必须真换。2026-11-19 用户实测：点四次卡面一字不差、屏幕上毫无动静——
+     原实现只把同一颗最亮锚点重算一遍，同参数下必然得到同一张卡，
+     一个写着「换一局」的按钮换不出第二局，等于没有反馈也没有功能。
+     现在按「条件签名」走游标：签名 = 城市 + 钟点 + 光害档，正是决定这张卡的三个量。
+       · 签名变了（拖滑块/换城市/换光害）→ 候选池本身变了，游标回到第 1 局，
+         这样「同一套条件必得同一张卡」的可复现性不被点击顺序污染；
+       · 签名没变、只有用户点按钮 → 游标 +1，换下一颗星，走完回到第 1 局。
+     自动重绘（滑块、切节、清单刷新）不带 advance，游标原地不动，卡不会被后台跳走。 */
   var verifyCursor = { sig: '', round: 0 };
-  function verifySignature(st) {
-    return [st.city, st.lat, st.lon, st.predictedAt, st.bortle].join('|');
-  }
-  function nowCityIso() {
-    var d = new Date(Date.now() + 8 * 3600000);
-    function p(n) { return (n < 10 ? '0' : '') + n; }
-    return d.getUTCFullYear() + '-' + p(d.getUTCMonth() + 1) + '-' + p(d.getUTCDate()) +
-      'T' + p(d.getUTCHours()) + ':' + p(d.getUTCMinutes()) + ':' + p(d.getUTCSeconds()) + '+08:00';
-  }
   function verifyPool() {
     var cands = G.brightest(30), pool = [];
     for (var i = 0; i < cands.length; i++) {
       if (cands[i].alt >= 25 && cands[i].alt <= 75) pool.push(cands[i]);
     }
-    if (!pool.length && cands.length) pool.push(cands[0]);
+    if (!pool.length && cands.length) pool.push(cands[0]);   // 全低或全高时退回最亮一颗，别出空卡
     return pool;
-  }
-  function lockPrediction(advance) {
-    var st = G.state(), sig = verifySignature(st);
-    if (sig !== verifyCursor.sig) { verifyCursor.sig = sig; verifyCursor.round = 0; }
-    else if (advance && verifyInfo && !verifyDirty) verifyCursor.round++;
-    var pool = verifyPool(), rounds = pool.length;
-    var round = rounds ? verifyCursor.round % rounds : 0;
-    var anchor = rounds ? pool[round] : null;
-    var w = anchor ? G.windowCount(anchor.i) : null;
-    if (!w) {
-      verifyInfo = null; verifyDirty = false;
-      $('m1CardHours').value = '';
-      return;
-    }
-    var id = 'pred-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
-    verifyInfo = window.M1.freezePrediction({
-      schema: 3, predictionId: id, protocolVersion: 'M1-3',
-      modelVersion: st.modelVersion, createdAt: nowCityIso(), catalog: st.catalog,
-      predictedAt: st.predictedAt, timeZone: st.timeZone, nightKey: st.nightKey,
-      city: st.city, place: st.city, lat: st.lat, lon: st.lon,
-      bortle: w.bortle, limit: w.limit, count: w.count,
-      anchor: w.anchor, name: starNameOf(w.anchor), az: w.az, alt: w.alt,
-      window: 'fist', windowRadius: w.radius, windowDiameter: G.fistWidth(),
-      horizon: st.horizon, extinction: st.extinction,
-      round: round + 1, rounds: rounds
-    });
-    verifyDirty = false;
-    $('m1CardHours').value = String(st.hours);
-    $('btnVerify').textContent = '按当前条件换一局并锁定';
   }
   function renderVerify(advance) {
     var el = $('verifyCard');
-    if (!el || !G || !G.windowCount || !window.M1) return;
-    if (advance) lockPrediction(true);
-    if (verifyInfo) {
-      var sig = verifySignature(G.state());
-      if (sig !== verifyCursor.sig) {
-        verifyCursor.sig = sig; verifyCursor.round = 0; verifyDirty = true;
-      }
-    }
+    if (!el || !G || !G.windowCount) return;
+    var st = G.state();
+    var sig = [st.city, st.hours, st.bortle, st.observationDate].join('|');
+    if (sig !== verifyCursor.sig) { verifyCursor.sig = sig; verifyCursor.round = 0; }
+    else if (advance) verifyCursor.round++;
+    var pool = verifyPool();
+    var rounds = pool.length;
+    var round = rounds ? verifyCursor.round % rounds : 0;
+    var anchor = rounds ? pool[round] : null;
+    var w = anchor ? G.windowCount(anchor.i) : null;
+    var fist = (G.fistWidth ? G.fistWidth() : 10);
+    verifyInfo = w ? { anchor: w.anchor, name: starNameOf(w.anchor), count: w.count,
+                       limit: w.limit, bortle: w.bortle, alt: w.alt, az: w.az,
+                       fist: fist, r: w.radius, round: round + 1, rounds: rounds } : null;
+    /* 卡上的钟点随卡一起冻结进隐藏字段：内核拿它和「实际计数时刻」比，
+       不能改用记录那一刻的实时值——否则用户把时间滑走后回来补录，差值会被抹平。 */
+    $('m1CardHours').value = verifyInfo ? String(st.hours) : '';
+    $('m1CardDate').value = verifyInfo && st.observationDate ? st.observationDate : '';
     el.textContent = '';
-    if (!verifyInfo) {
-      var tag0 = document.createElement('span'); tag0.className = 'vround'; tag0.textContent = '尚未生成预测';
+    if (!w) {
+      var tag0 = document.createElement('span'); tag0.className = 'vround'; tag0.textContent = '无可用窗口';
       el.appendChild(tag0);
-      el.appendChild(document.createTextNode(' 点击「按当前条件换一局并锁定」后才会生成预测；当前没有可用的高空恒星窗口时，请先调整时刻或光害。'));
+      el.appendChild(document.createTextNode(' '));
+      el.appendChild(document.createTextNode('此刻头顶没有可核对的星——这本身就是一条核对结果：把光害等级调暗一档，或换个时刻再试。'));
       return;
     }
-    var w = verifyInfo;
-    if (verifyDirty) {
-      var dirty = document.createElement('div'); dirty.className = 'p-note bad';
-      dirty.textContent = '当前地点、时刻或光害已改变；下面仍是原来锁定的预测，不会被偷偷改写。要让新预测生效，请点「按当前条件换一局并锁定」。';
-      el.appendChild(dirty);
-    }
+    /* 局数徽章先落在卡首：一眼看出「这一点确实换了」，也是导出的第几局的可追溯标记 */
     var tag = document.createElement('span'); tag.className = 'vround';
-    tag.textContent = '已锁定 · 第 ' + w.round + ' / ' + w.rounds + ' 局';
+    tag.textContent = '第 ' + (round + 1) + ' 局 / 共 ' + rounds + ' 局';
     el.appendChild(tag);
-    el.appendChild(document.createTextNode(' '));
-    el.appendChild(document.createTextNode('预测时刻 ' + w.predictedAt + '（当地 ' + w.nightKey +
-      ' 观测夜）。面向' + azName(w.az) + ' ' + Math.round(w.az) +
-      '°，抬头到' + altBand(w.alt) + '（' + Math.round(w.alt) + '°），找到' + w.name +
-      '——伸出一臂，握拳，一拳宽≈' + w.windowDiameter + '°（以它为中心、半径 ' + w.windowRadius + '°）。模型估算这个窗口内肉眼可见 '));
+    el.appendChild(document.createTextNode(' '));   // 徽章是 inline-block，补一个真空格让纯文本读取也断开
+    el.appendChild(document.createTextNode('今晚走出去数一遍：面向' + azName(w.az) + ' ' + Math.round(w.az) +
+      '°，抬头到' + altBand(w.alt) + '（' + Math.round(w.alt) + '°），找到' + starNameOf(w.anchor) +
+      '——伸出一臂，握拳，一拳宽≈' + fist + '°（即以它为中心、半径 ' + w.radius + '° 的天区）。我们预测：这个窗口里此刻肉眼可见 '));
     var b = document.createElement('b'); b.textContent = w.count + ' 颗';
     el.appendChild(b);
-    el.appendChild(document.createTextNode('（含锚星；Bortle ' + w.bortle + ' · 极限星等 ' +
-      w.limit.toFixed(1) + '）。裸眼、暗适应≥' + window.M1.DARK_MIN + ' 分钟、只数窗口内、±' +
-      window.M1.TOL + ' 颗算吻合；计数时刻须在预测前后 ' + window.M1.HOUR_TOL +
-      ' 分钟内，且地点、方向、锚星和窗口一致。这里的数字是模型估算，不是对城市灯光净损失的因果测量。'));
+    el.appendChild(document.createTextNode('（含它本身；按 Bortle ' + w.bortle + ' · 极限星等 ' +
+      w.limit.toFixed(1) + ' 计算）。数法：裸眼、先暗适应 ' + window.M1.DARK_MIN + ' 分钟、只数窗口内、±' + window.M1.TOL +
+      ' 颗算吻合。明显更少：那边比所选等级更亮，或楼挡住了——挪个位置、或把等级调高再试；明显更多：你比所选等级更暗。这串数字出自 HYG v4.0 真实星表 + 大气消光模型，是能被你本人推翻的预测——能被推翻，才算真预测。'));
   }
 
   /* 卡上的可证伪一句：与核对卡同一 verifyInfo，收图的人照着就能出门打脸 */
   function cardVerifyLine() {
-    if (!verifyInfo) return '想核对？请先在「出门核对」中点击「按当前条件换一局并锁定」，明信片不会代你预注册预测。';
-    return '想核对？' + verifyInfo.predictedAt + '，面向' + azName(verifyInfo.az) + ' ' + Math.round(verifyInfo.az) +
-      '°、仰角 ' + Math.round(verifyInfo.alt) + '°，' + verifyInfo.name + '周围一拳宽（' +
-      verifyInfo.windowDiameter + '°）窗口，裸眼模型估算 ' + verifyInfo.count +
-      ' 颗（±' + window.M1.TOL + ' 颗算吻合）';
+    if (!verifyInfo) renderVerify();
+    if (!verifyInfo) return '';
+    return '想核对？面向' + azName(verifyInfo.az) + ' ' + Math.round(verifyInfo.az) + '°、仰角 ' +
+      Math.round(verifyInfo.alt) + '°，' + verifyInfo.name + '周围一拳宽（' +
+      (verifyInfo.fist || (G && G.fistWidth ? G.fistWidth() : 10)) + '°）窗口，裸眼预测 ' +
+      verifyInfo.count + ' 颗（±' + window.M1.TOL + ' 颗算吻合）';
   }
 
   /* ---------- 今夜找星 ----------
@@ -1792,7 +1318,7 @@
     var dark = G.visibleStats(7.6).visible;
     $('huntProg').textContent = '完成';
     $('huntTarget').textContent = '今夜，你亲手找回了 ' + HUNT.idx.length + ' 颗星。';
-    $('huntHint').textContent = '同一片天，本来有 ' + dark.toLocaleString() + ' 颗肉眼可见——其余恒星按当前模型口径低于可见阈值。';
+    $('huntHint').textContent = '同一片天，本来有 ' + dark.toLocaleString() + ' 颗肉眼可见——其余的，被城市的灯盖住了。';
     $('huntDark').style.display = '';
     $('huntAgain').style.display = '';
     $('huntExit').textContent = '结束';
@@ -1827,17 +1353,15 @@
      判定带（±2 颗）与「可比性闸门」都在 core/m1.js，这里只做取值与留痕，不做任何判定。 */
   (function () {
     if (!window.M1) return;
-    var KEY = 'sidera_m1_records', CAP = 200, SCHEMA = 3, pendingRecords = [];
-    var elA = $('m1Actual'), elT = $('m1CountAt'), elCH = $('m1CardHours'), elD = $('m1Dark'),
+    var KEY = 'sidera_m1_records', CAP = 200, SCHEMA = 2;
+    var elA = $('m1Actual'), elT = $('m1CountAt'), elCH = $('m1CardHours'), elCD = $('m1CardDate'), elD = $('m1Dark'),
         elMe = $('m1Method'), elW = $('m1Window'), elB = $('m1Block'),
         elC = $('m1Cloud'), elM = $('m1Moon'), elP = $('m1Place'),
         elLat = $('m1Lat'), elLon = $('m1Lon'), elCS = $('m1CoordSrc'), elN = $('m1Nelm'),
-        elAz = $('m1Az'), elAlt = $('m1Alt'), elAnchor = $('m1Anchor'), elRadius = $('m1WindowRadius'),
         elV = $('m1Verdict'), elH = $('m1History'), elNow = $('m1Now'),
         elRec = $('m1Record'), elExp = $('m1Export');
-    if (!elA || !elT || !elCH || !elD || !elMe || !elW || !elB || !elC || !elM ||
-        !elP || !elLat || !elLon || !elCS || !elN || !elAz || !elAlt || !elAnchor || !elRadius ||
-        !elV || !elH || !elNow || !elRec || !elExp) return;
+    if (!elA || !elT || !elCH || !elCD || !elD || !elMe || !elW || !elB || !elC || !elM ||
+        !elP || !elLat || !elLon || !elCS || !elN || !elV || !elH || !elNow || !elRec || !elExp) return;
 
     /* 页面上写给用户看的两个协议数字，也从内核取：静态文案里那两份是占位，
        真值以内核为准——否则改了内核忘了改文案，就会出现「站点教 10 分钟、闸门按 20 分钟判」这种自相矛盾。 */
@@ -1852,14 +1376,14 @@
       var btn = $('m1FillPlace'), out = $('m1FillMsg');
       if (!btn || !out) return;
       btn.addEventListener('click', function () {
-        if (!verifyInfo) { out.textContent = '请先在上方锁定一张预测卡'; out.className = 'p-note bad'; return; }
-        var p = verifyInfo;
-        elP.value = p.place;
-        elLat.value = String(p.lat); elLon.value = String(p.lon);
-        elAz.value = String(p.az); elAlt.value = String(p.alt);
-        elAnchor.value = String(p.anchor); elRadius.value = String(p.windowRadius);
-        elCS.value = '';
-        out.textContent = '已带入锁定预测的地点、方向、锚星和窗口；坐标来源仍须在现场选 GPS 或地图。若现场读数不同，请直接改正，内核会核对是否仍在容差内。';
+        var st = window.GROUND ? GROUND.state() : null;
+        if (!st) { out.textContent = '内核未加载，抄不了'; out.className = 'p-note bad'; return; }
+        elP.value = '站上当前观测点 ' + st.city + '（' + st.lat.toFixed(4) + ', ' + st.lon.toFixed(4) + '）';
+        elLat.value = st.lat.toFixed(4);
+        elLon.value = st.lon.toFixed(4);
+        elCS.value = 'site';
+        out.textContent = '已抄入：' + elP.value + '。坐标来源自动记为「站点预设场地」——'
+          + '它只保证记录与卡面同一地点，不算现场定位；要过复核请在现场用手机 GPS 或地图重新填并改来源。';
         out.className = 'p-note good';
       });
     })();
@@ -1875,13 +1399,7 @@
         return Array.isArray(arr) ? arr : [];
       } catch (e) { return []; }
     }
-    function availableRecords() { return load().concat(pendingRecords); }
     function save(arr) {
-      if (isPrivateMode()) {
-        homeNotify('隐私模式：本次观测未写入本机；判定结果仍保留在当前页面。');
-        return false;
-      }
-      if (unreadableStorage()) return false;
       try { localStorage.setItem(KEY, JSON.stringify(arr)); return true; }
       catch (e) { return false; }
     }
@@ -1891,124 +1409,103 @@
       function p(n) { return (n < 10 ? '0' : '') + n; }
       return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
     }
+    /* datetime-local 的墙上钟点写回：与 M1.minutesOfDay 同一套「当地时刻、不做时区换算」口径 */
     function nowIso() {
-      var d = new Date(Date.now() + 8 * 3600000);
+      var d = new Date();
       function p(n) { return (n < 10 ? '0' : '') + n; }
-      return d.getUTCFullYear() + '-' + p(d.getUTCMonth() + 1) + '-' + p(d.getUTCDate()) + 'T' + p(d.getUTCHours()) + ':' + p(d.getUTCMinutes());
-    }
-    function unreadableStorage() {
-      try {
-        var raw = localStorage.getItem(KEY);
-        if (!raw) return false;
-        return !Array.isArray(JSON.parse(raw));
-      } catch (e) { return true; }
+      return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes());
     }
     function renderHistory() {
-      var arr = availableRecords(), parts = window.M1.partitionRecords(arr);
+      var arr = load();
       while (elH.firstChild) elH.removeChild(elH.firstChild);
-      var head = document.createElement('div');
-      head.textContent = unreadableStorage()
-        ? '本机记录无法解析：已隔离并停止覆盖，请先备份原始数据。'
-        : '本机 ' + arr.length + ' 条：有效证据 ' + parts.evidence.length + ' · 参考 ' + parts.reference.length +
-          ' · 已隔离 ' + parts.quarantined.length + '（显示最近 5 条）';
-      elH.appendChild(head);
       if (!arr.length) return;
-      var labels = { confirm: '吻合', falsify: '推翻', invalid_cond: '参考·条件不足', invalid: '无效' };
+      var head = document.createElement('div');
+      head.textContent = '本机已存 ' + arr.length + ' 条核对记录（最近 5 条）：';
+      elH.appendChild(head);
+      var labels = { confirm: '吻合', falsify: '推翻', invalid_cond: '条件不足', invalid: '无效' };
       var last = arr.slice(-5).reverse();
       for (var i = 0; i < last.length; i++) {
-        var r = last[i], row = document.createElement('div'), bad = window.M1.recordProblems(r);
+        var r = last[i];
+        var row = document.createElement('div');
         row.className = 'row';
-        if (bad.length) {
-          row.textContent = '已隔离 · ' + bad[0] + (r && r.recordedAt ? ' · ' + fmtTs(r.recordedAt) : '');
-        } else if (r.schema !== 3) {
-          row.textContent = '历史记录 · ' + (r.countAt || fmtTs(r.ts)) + ' · ' + (r.city || '—') +
-            ' · 旧 schema，不可作为有效证据';
-        } else {
-          row.textContent = (r.observation.countAt || '') + ' · ' + r.prediction.city + ' · 预测 ' +
-            r.prediction.count + ' / 实测 ' + r.actual + ' · ' + (labels[r.verdict.code] || r.verdict.code) +
-            '（差 ' + r.verdict.diff + '）';
-        }
+        row.textContent = (r.countAt || fmtTs(r.ts)) + ' · ' + (r.city || '—') + ' · 预测 ' + r.predicted +
+          ' / 实测 ' + r.actual + ' · ' + (labels[r.code] || r.code) +
+          (typeof r.diff === 'number' ? '（差 ' + r.diff + '）' : '') +
+          (r.gaps && r.gaps.length ? ' · 待补 ' + r.gaps.length + ' 项' : '');
         elH.appendChild(row);
       }
     }
     function setVerdict(v, predicted, actual, audit) {
       elV.className = v.code;
       var line = v.code === 'invalid' ? '' :
-        '预测 ' + predicted + ' 颗 · 实测 ' + actual + ' 颗 · 差 ' +
-        (v.diff > 0 ? '+' : '') + v.diff + '。';
+        '预测 ' + predicted + ' 颗 · 实测 ' + actual + ' 颗 · 差 ' + (v.diff > 0 ? '+' : '') + v.diff + '。';
       elV.textContent = line + v.text +
-        (audit.length ? '｜复核字段待补：' + audit.join('；') + '。（不改变可比性判定）' : '');
+        (audit.length ? '｜复核字段待补：' + audit.join('；') + '。（不影响判定，只决定这张记录能不能被第三方复核）' : '');
       if (window.NAVIGATOR) window.NAVIGATOR.onVerdict(v.code, v.diff);
     }
     function doRecord() {
+      if (!verifyInfo) renderVerify();
       var raw = elA.value.trim();
       var actual = raw === '' ? NaN : Number(raw);
-      if (!verifyInfo) {
-        setVerdict({ code: 'invalid_cond', diff: null, gaps: ['尚未锁定预测'],
-          text: '请先在上方生成并锁定预测，再填写观测。记录时不会临时生成预测。' }, '—', raw || '—', []);
-        return;
-      }
+      var cardHours = Number(elCH.value);
       var cond = {
         cloud: elC.value, moon: elM.value,
         darkMin: elD.value.trim(), method: elMe.value, window: elW.value, block: elB.value,
-        countAt: txt(elT, 20), timeZone: window.M1.TIME_ZONE,
+        cardHours: elCH.value === '' || !isFinite(cardHours) ? null : cardHours,
+        observation_date: elCD.value,
+        countAt: txt(elT, 20),
         place: txt(elP, 120), lat: elLat.value.trim(), lon: elLon.value.trim(),
-        coordSrc: elCS.value, nelm: elN.value.trim(),
-        az: elAz.value.trim(), alt: elAlt.value.trim(), anchor: elAnchor.value.trim(),
-        windowRadius: elRadius.value.trim()
+        coordSrc: elCS.value, nelm: elN.value.trim()
       };
-      var v = window.M1.verdictPrediction(verifyInfo, actual, cond);
-      setVerdict(v, verifyInfo.count, raw === '' ? '—' : actual, v.code === 'invalid' ? [] : window.M1.auditGaps(cond));
+      var predicted = verifyInfo ? verifyInfo.count : null;
+      var v = window.M1.verdict(predicted, actual, cond);
+      setVerdict(v, predicted, raw === '' ? '—' : actual, v.code === 'invalid' ? [] : window.M1.auditGaps(cond));
       if (v.code === 'invalid') return;
+      var st = G ? G.state() : {};
+      var gap = window.M1.hourGapMin(cond.cardHours, cond.countAt, cond.observation_date);
       var rec = {
-        schema: SCHEMA, recordId: 'rec-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10),
-        recordedAt: new Date().toISOString(), prediction: window.M1.copyPrediction(verifyInfo),
-        observation: cond, actual: actual, verdict: v
+        schema: SCHEMA, ts: new Date().toISOString(), city: st.city || '',
+        cardHours: cond.cardHours, observationDate: cond.observation_date,
+        countAt: cond.countAt, hourGap: isNaN(gap) ? null : gap,
+        darkMin: cond.darkMin, method: cond.method, window: cond.window, block: cond.block,
+        cloud: cond.cloud, moon: cond.moon, place: cond.place,
+        lat: cond.lat, lon: cond.lon, coordSrc: cond.coordSrc, nelm: cond.nelm,
+        bortle: verifyInfo.bortle, anchor: verifyInfo.anchor, name: verifyInfo.name,
+        round: verifyInfo.round || null, rounds: verifyInfo.rounds || null,
+        az: Math.round(verifyInfo.az), alt: Math.round(verifyInfo.alt), limit: verifyInfo.limit,
+        predicted: predicted, actual: actual,
+        code: v.code, diff: v.diff, gaps: v.gaps, audit: window.M1.auditGaps(cond)
       };
       var arr = load();
       arr.push(rec);
       if (arr.length > CAP) arr = arr.slice(arr.length - CAP);
       var ok = save(arr);
-      if (!ok) pendingRecords.push(rec);
       renderHistory();
-      if (!ok) elV.textContent += isPrivateMode()
-        ? '（本次判定未写入本机，已进入待导出记录；关闭隐私不会自动保存。）'
-        : '（注意：本次观测未写入本机，已进入待导出记录；原始数据未被覆盖。）';
+      if (!ok) elV.textContent += '（注意：本机存储不可用，这条未能持久保存，请导出 JSON 备份。）';
     }
     function doExport() {
-      var arr = availableRecords(), parts = window.M1.partitionRecords(arr), unreadable = unreadableStorage();
+      var arr = load();
       var payload = {
-        exportedAt: new Date().toISOString(), schemaVersion: SCHEMA,
-        scope: '模型估算＋可证伪核对；不是城市灯光净损失的因果测量',
-        protocol: 'M1-3：无月晴夜、裸眼逐颗点数、一拳宽直径10°（角半径5°）、暗适应≥' +
-                  window.M1.DARK_MIN + '分钟、预测前后≤' + window.M1.HOUR_TOL + '分钟、同一观测夜与观测点',
-        model: { catalog: window.M1.CATALOG, version: window.M1.MODEL_VERSION,
-                 horizon: window.M1.HORIZON, extinction: window.M1.EXTINCTION,
-                 timeZone: window.M1.TIME_ZONE, nightBoundary: '18:00' },
-        gatesRequired: { cloud: 'clear', moon: 'none', darkMin: '≥' + window.M1.DARK_MIN,
-                         method: ['point'], window: 'fist', block: 'none', coordSrc: ['gps', 'map'],
-                         siteToleranceM: window.M1.SITE_TOL_M, directionToleranceDeg: window.M1.DIR_TOL,
-                         windowRadius: 5 },
+        exportedAt: new Date().toISOString(),
+        schemaVersion: SCHEMA,
+        protocol: 'M1 可证伪预测核对（无月晴夜 · 裸眼 · 一拳宽＝直径 10°（角半径 5°）窗口内逐颗点数 · 暗适应≥' +
+                  window.M1.DARK_MIN + ' 分钟 · 计数时刻与卡面钟点相差≤' + window.M1.HOUR_TOL + ' 分钟）',
         tolerance: window.M1.TOL,
-        integrity: 'digest 仅用于发现意外改动，不是防恶意篡改的签名；localStorage 不是可信时间源',
-        totalCount: arr.length, evidenceCount: parts.evidence.length,
-        referenceCount: parts.reference.length, quarantinedCount: parts.quarantined.length,
-        records: parts.evidence
+        gatesRequired: { cloud: 'clear', moon: 'none', darkMin: '≥' + window.M1.DARK_MIN,
+                         method: ['point', 'photo'], window: 'fist', block: 'none',
+                         countAt: '与卡面钟点相差≤' + window.M1.HOUR_TOL + ' 分钟' },
+        auditFields: ['place', 'lat', 'lon', 'coordSrc', 'nelm'],
+        count: arr.length, records: arr
       };
-      if (unreadable) {
-        payload.storageUnreadable = true;
-        try { payload.rawStorage = localStorage.getItem(KEY); } catch (e) { /* 导出其余字段 */ }
-      }
       try {
         var blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
         var url = URL.createObjectURL(blob);
         var a = document.createElement('a');
-        a.href = url; a.download = 'sidera_m1_evidence.json';
+        a.href = url; a.download = 'sidera_m1_records.json';
         document.body.appendChild(a); a.click(); document.body.removeChild(a);
         setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
         elV.className = 'confirm';
-        elV.textContent = '已导出 ' + parts.evidence.length + ' 条有效证据；另有 ' + parts.reference.length +
-          ' 条参考记录、' + parts.quarantined.length + ' 条隔离记录未作为证据导出。';
+        elV.textContent = '已导出 ' + arr.length + ' 条记录到 sidera_m1_records.json，可归档进 05_实测记录。';
       } catch (e) {
         elV.className = 'invalid';
         elV.textContent = '导出失败：' + (e && e.message ? e.message : '浏览器不支持文件下载');
@@ -2019,12 +1516,8 @@
     elExp.addEventListener('click', doExport);
     renderHistory();
     GX.m1State = function () {
-      var arr = load(), available = availableRecords();
-      return { records: arr, parts: window.M1.partitionRecords(arr),
-               available: available, availableParts: window.M1.partitionRecords(available),
-               pendingCount: pendingRecords.length,
-               storageUnreadable: unreadableStorage(), tolerance: window.M1.TOL,
-               darkMin: window.M1.DARK_MIN, hourTol: window.M1.HOUR_TOL, cardHours: elCH.value };
+      return { records: load(), tolerance: window.M1.TOL, darkMin: window.M1.DARK_MIN,
+               hourTol: window.M1.HOUR_TOL, cardHours: elCH.value, observationDate: elCD.value };
     };
   })();
 
@@ -2035,9 +1528,7 @@
     return { show: HUNT.show, on: HUNT.on, at: HUNT.at, found: HUNT.found,
              targets: HUNT.idx.map(function (o) { return o.i; }) };
   };
-  GX.verifyState = function () {
-    return { prediction: verifyInfo ? window.M1.copyPrediction(verifyInfo) : null, dirty: verifyDirty };
-  };
+  GX.verifyState = function () { return verifyInfo; };
   /* 只读口径导出：给领航员复用同一套中文命名/方位/仰角分档，避免第二套说法 */
   GX.__starZh = starNameOf;
   GX.__azName = azName;
@@ -2140,12 +1631,9 @@
         if (introEl) introEl.style.display = 'none';
         GX.setMode('ground');
         $('modeBtn').textContent = '回到宇宙';
-        GX.setBortle(homeInitialBortle);
-        $('bortle').value = String(homeInitialBortle);
-        homeSyncEnabled = true;
-        updateLightUI(); updateActUI(); updateCityWalkLink();
-        flushHomeSync();
-        setTimeout(restorePoemDisplay, 0);
+        GX.setBortle(8);
+        $('bortle').value = '8';
+        updateLightUI();
         syncWarpFab();
         $('topbar').style.opacity = '1';
         $('nav').style.opacity = '1';
@@ -2222,6 +1710,80 @@
     var e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
     GX.setBortle(Math.round(bortleTween.from + (bortleTween.to - bortleTween.from) * e));
     if (u >= 1) { bortleTween = null; queueStarList(); }
+  })();
+
+  /* ---------- 科研多智能体：本地 DAG 调度 + 独立复核 + 有界自循环 ---------- */
+  (function () {
+    if (!window.AV_AGENT) return;
+    var runBtn = $('agentRun'), countSel = $('agentCount'), conc = $('agentConc'),
+        concVal = $('agentConcVal'), status = $('agentStatus'), traceBox = $('agentTrace');
+    if (!runBtn || !countSel || !conc || !concVal || !status || !traceBox) return;
+    var fields = {
+      time: $('amTime'), rate: $('amRate'), loop: $('amLoop'),
+      speed: $('amSpeed'), retry: $('amRetry'), worker: $('amWorker')
+    };
+    conc.addEventListener('input', function () { concVal.textContent = conc.value; });
+
+    function addTrace(text, cls) {
+      var row = document.createElement('div');
+      row.className = 'row' + (cls ? ' ' + cls : '');
+      row.textContent = text;
+      traceBox.appendChild(row);
+    }
+    function resetTrace() {
+      while (traceBox.firstChild) traceBox.removeChild(traceBox.firstChild);
+    }
+    function setMetrics(m) {
+      fields.time.textContent = m.makespanMs.toFixed(0);
+      fields.rate.textContent = (m.successRate * 100).toFixed(1) + '%';
+      fields.loop.textContent = String(m.selfLoops);
+      fields.speed.textContent = m.throughputPerSec.toFixed(1);
+      fields.retry.textContent = String(m.retries);
+      fields.worker.textContent = String(m.workers.filter(function (w) { return w.completed > 0; }).length);
+    }
+    runBtn.addEventListener('click', function () {
+      var count = Number(countSel.value) || 12;
+      var concurrency = Math.max(1, Math.min(4, Number(conc.value) || 4));
+      runBtn.disabled = true;
+      runBtn.textContent = '运行中…';
+      status.textContent = '正在调度 ' + count + ' 条观测任务，并发 ' + concurrency + '。';
+      status.className = 'p-note';
+      resetTrace();
+      addTrace('START tasks=' + count + ' concurrency=' + concurrency);
+      var tasks = AV_AGENT.createDemoTasks(count);
+      var scheduler = AV_AGENT.createScheduler({
+        handlers: AV_AGENT.createDemoHandlers(),
+        maxConcurrent: concurrency
+      });
+      scheduler.run(tasks).then(function (result) {
+        setMetrics(result.metrics);
+        var events = result.trace.filter(function (e) {
+          return e.type === 'self_loop' || e.type === 'task_failed' || e.type === 'task_success';
+        }).slice(-48);
+        events.forEach(function (e) {
+          if (e.type === 'self_loop') {
+            addTrace('SELF_LOOP ' + e.data.id + ' → ' + e.data.target + ' :: ' + e.data.reason, 'loop');
+          } else if (e.type === 'task_failed') {
+            addTrace('FAILED ' + e.data.id + ' :: ' + (e.data.error || ''), 'loop');
+          } else {
+            addTrace('OK ' + e.data.id + ' attempt=' + e.data.attempt, 'ok');
+          }
+        });
+        status.textContent = result.ok
+          ? '确定性 synthetic demo（合成演示）完成：' + result.metrics.success + '/' + result.metrics.tasks
+            + ' 个节点成功，触发 ' + result.metrics.selfLoops
+            + ' 次自循环；不代表真实观测结果。'
+          : '合成演示未全部完成：成功 ' + result.metrics.success + '，失败 ' + result.metrics.failed
+            + '，跳过 ' + result.metrics.skipped + '。轨迹已保留。';
+        status.className = 'p-note' + (result.ok ? ' good' : ' bad');
+      }).catch(function (err) {
+        status.textContent = '运行失败：' + (err && err.message ? err.message : String(err));
+        status.className = 'p-note bad';
+      }).then(function () {
+        runBtn.disabled = false;
+        runBtn.textContent = '再运行一次';
+      });
+    });
   })();
 
   updateLightUI();

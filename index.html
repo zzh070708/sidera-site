@@ -49,10 +49,6 @@ html,body{width:100%;height:100%;overflow:hidden;background:#030510;color:var(--
   color:var(--dim);font-family:var(--serif);font-size:11px;letter-spacing:.22em;padding:8px 16px;border-radius:30px;
   cursor:pointer;transition:color .3s,border-color .3s;white-space:nowrap}
 #modeBtn:hover{color:var(--ink);border-color:var(--line)}
-#cityWalkLink{pointer-events:auto;display:inline-flex;align-items:center;min-height:44px;color:var(--gold);font-family:var(--serif);font-size:11px;letter-spacing:.16em;
-  padding:8px 2px;text-decoration:none;white-space:nowrap;border-bottom:1px solid transparent;transition:border-color .3s,color .3s}
-#cityWalkLink:hover{color:var(--ink);border-color:var(--gold)}
-#cityWalkLink:focus-visible{outline:1px solid var(--gold);outline-offset:4px}
 
 /* ── 底部导航 ── */
 #nav{position:fixed;bottom:26px;left:50%;transform:translateX(-50%);z-index:20;display:flex;gap:6px;
@@ -86,22 +82,9 @@ html,body{width:100%;height:100%;overflow:hidden;background:#030510;color:var(--
 @keyframes secIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
 .p-sub{font-size:11px;letter-spacing:.2em;color:var(--dim);margin:18px 0 8px}
 .p-note{color:var(--dim);font-size:12px;line-height:1.9}
+.p-note.good{color:#9fd8a0}
+.p-note.bad{color:#ff9a4d}
 .p-gold{color:var(--gold)}
-/* 手机外设：状态行三态（探测中 / 已连上 / 未连接）与只读读数行。
-   未连接态必须显眼，因为它承担「不伪造读数」的诚实边界。 */
-#compStat.ok{color:var(--gold)}
-#compStat.bad{color:#ff9a4d}
-.c-row{display:flex;gap:10px;align-items:baseline;margin:6px 0;font-size:12px;color:var(--dim)}
-.c-row b{color:var(--ink);font-weight:400;letter-spacing:.02em}
-.c-key{min-width:64px;color:var(--gold);letter-spacing:.12em;font-size:11px}
-#compGuide{border:1px solid var(--line);padding:12px 14px;margin:10px 0;font-size:12px;line-height:1.9;color:var(--dim)}
-/* 二维码直接画在这一页里（用户不必再去别的页面找码）。
-   白底与尺寸是硬要求：透明底缩成邮票，手机相机对着屏幕根本扫不上。 */
-#compQr{display:none;width:190px;height:190px;padding:10px;background:#fff;border:1px solid var(--line);margin:8px 0}
-#compQrNote{font-size:12px;line-height:1.9;color:var(--dim);max-width:440px}
-#compPhoto{display:none;max-width:100%;border:1px solid var(--line);margin:8px 0}
-.c-sw{display:flex;gap:8px;align-items:center;margin:7px 0;font-size:12px;color:var(--dim);cursor:pointer}
-.c-sw input{accent-color:var(--gold)}
 /* 出门核对卡：局数徽章 + 换局反馈闪。
    闪只改 box-shadow/background，不改盒尺寸——加 padding 会让卡变高、把下面的表单顶跳。 */
 .vround{display:inline-block;margin-right:8px;padding:1px 9px;border:1px solid var(--gold);border-radius:999px;
@@ -204,6 +187,26 @@ html,body{width:100%;height:100%;overflow:hidden;background:#030510;color:var(--
 
 /* 数据模块 */
 #vizCanvas{width:100%;border:1px solid rgba(232,228,216,.10);border-radius:4px;background:rgba(0,0,0,.25)}
+
+/* 科研多智能体模块 */
+.agent-flow{display:flex;align-items:center;justify-content:space-between;gap:4px;margin:14px 0 16px}
+.agent-flow span{flex:1;text-align:center;border:1px solid rgba(232,228,216,.12);border-radius:3px;
+  padding:8px 2px;color:var(--gold);font-size:11px;letter-spacing:.08em;background:rgba(216,178,92,.04)}
+.agent-flow i{color:var(--dim);font-style:normal;font-size:11px}
+.agent-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:10px 0 4px;font-size:11px;color:var(--dim)}
+.agent-controls select,.agent-controls input[type=range]{accent-color:var(--gold)}
+.agent-controls select{background:rgba(232,228,216,.05);border:1px solid rgba(232,228,216,.14);
+  color:var(--ink);font-family:var(--serif);font-size:12px;padding:5px 8px;border-radius:3px;outline:none}
+.agent-controls input[type=range]{width:110px}
+.agent-metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:14px 0 8px}
+.agent-metrics .cell{border:1px solid rgba(232,228,216,.10);border-radius:4px;padding:10px 6px;text-align:center}
+.agent-metrics .num{font-family:var(--mono);font-size:18px;color:var(--gold);line-height:1.2}
+.agent-metrics .cap{font-size:9px;color:var(--dim);letter-spacing:.08em;margin-top:4px}
+.agent-trace{max-height:230px;overflow:auto;border:1px solid rgba(232,228,216,.08);border-radius:4px;
+  padding:8px 10px;background:rgba(0,0,0,.18);font-family:var(--mono);font-size:10px;line-height:1.75;color:var(--dim)}
+.agent-trace .row{border-bottom:1px solid rgba(232,228,216,.05);padding:2px 0;word-break:break-all}
+.agent-trace .loop{color:#ffb36b}
+.agent-trace .ok{color:#9fd8a0}
 
 /* ── 暗夜分界线 ── */
 #splitBar{position:fixed;top:0;bottom:0;left:50%;z-index:9;width:0;display:none;pointer-events:none}
@@ -358,14 +361,10 @@ body.gest-on #locRail{left:252px}
 #gestRead span{display:block}
 #gestRead span:first-child{color:var(--gold);letter-spacing:.1em}
 #gestRead span:nth-child(3){color:var(--ink);margin-top:3px}
+#gestRecognition{display:none;margin-top:6px;color:var(--gold);font-size:10px;letter-spacing:.12em}
+#gestRecognition.on{display:block}
 #gestClose{appearance:none;border:1px solid var(--line);background:none;color:var(--gold);
   font-family:var(--serif);font-size:10px;padding:2px 8px;border-radius:20px;cursor:pointer;flex:0 0 auto}
-#gestEmu{appearance:none;width:100%;min-height:44px;margin-top:8px;padding:8px 10px;
-  border:1px solid var(--line);background:rgba(8,11,22,.55);color:var(--dim);
-  font-family:var(--serif);font-size:10.5px;letter-spacing:.06em;text-align:left;
-  cursor:pointer;border-radius:3px;transition:color .2s,border-color .2s,background .2s}
-#gestEmu.on{color:var(--gold);border-color:rgba(216,178,92,.55);background:rgba(216,178,92,.1)}
-#gestEmu:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 #gestDot{position:fixed;left:-9px;top:-9px;width:18px;height:18px;border-radius:50%;display:none;
   border:1px solid var(--gold);box-shadow:0 0 12px rgba(216,178,92,.55),inset 0 0 8px rgba(216,178,92,.25);
   z-index:40;pointer-events:none}
@@ -451,7 +450,8 @@ body.gest-on #locRail{left:252px}
   #introTitle .sub{font-size:15px;letter-spacing:.04em;margin-top:12px}
   #introReadout{width:min(300px,74vw)}
   #introReadout .ro-num{font-size:clamp(40px,13vw,64px)}
-  #nav{gap:2px;padding:5px 6px}
+  #nav{gap:2px;padding:5px 6px;max-width:calc(100vw - 24px);overflow-x:auto;scrollbar-width:none}
+  #nav::-webkit-scrollbar{display:none}
   #nav button{padding:7px 8px;font-size:11px;letter-spacing:.05em;white-space:nowrap}
   #topbar{padding:14px 16px}
   #brand .zh{font-size:17px;letter-spacing:.3em}
@@ -459,132 +459,6 @@ body.gest-on #locRail{left:252px}
   #topstat{font-size:9px;letter-spacing:.1em}
   #topRight{gap:10px}
   #modeBtn{font-size:10px;letter-spacing:.14em;padding:7px 12px}
-}
-</style>
-<link rel="stylesheet" href="experience.css?v=20261127i">
-<style>
-:root{
-  --surface:#070b16;--hairline:rgba(232,228,216,.14);--header-wash:rgba(3,5,16,.76);
-  --header-clear:rgba(3,5,16,0);--ease:cubic-bezier(.16,1,.3,1)
-}
-button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{
-  outline:1px solid var(--gold);outline-offset:4px
-}
-#topbar{padding:22px 32px;background:linear-gradient(180deg,var(--header-wash),var(--header-clear))}
-#topbar::after{content:"";position:absolute;left:32px;right:32px;bottom:0;height:1px;background:var(--hairline)}
-#brand{gap:16px}
-#brand .zh{font-size:23px;letter-spacing:.22em}
-#brand .en{font-size:9px;letter-spacing:.2em;color:var(--dim)}
-#topRight{gap:22px}
-#topstat{font-size:10px;line-height:1.85;letter-spacing:.12em}
-#statStars{color:var(--ink)}
-#statView{color:var(--dim)}
-#cityWalkLink{min-height:44px;padding:0;font-size:11px;letter-spacing:.14em;border-bottom-color:transparent}
-#cityWalkLink:hover{border-bottom-color:var(--gold)}
-#modeBtn{min-height:44px;padding:0 0 0 20px;border:0;border-left:1px solid var(--hairline);border-radius:0;
-  background:none;color:var(--ink);font-size:11px;letter-spacing:.16em}
-#modeBtn:hover{border-left-color:var(--gold);color:var(--gold)}
-.home-flow{top:88px;left:32px;gap:0}
-.home-flow button{min-height:44px;padding:0 16px;border:0;border-right:1px solid var(--hairline);border-radius:0;
-  background:none;color:var(--dim);font-size:10px;letter-spacing:.12em}
-.home-flow button:first-child{padding-left:0}
-.home-flow button:last-child{border-right:0}
-.home-flow button:hover,.home-flow button:focus-visible{border-right-color:var(--gold);color:var(--gold)}
-#firstHint{left:32px;bottom:108px;width:340px;max-width:340px;padding:2px 0 2px 18px;border:0;border-left:1px solid var(--gold);
-  border-radius:0;background:none;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none}
-#firstHint .fh-t{font-size:11px;letter-spacing:.22em}
-#firstHint .fh-d{max-width:310px;margin-top:8px;font-size:12px;line-height:1.85;color:#a5a8b2}
-#fhBtn{min-height:44px;margin-top:8px;padding:4px 0;border:0;border-bottom:1px solid var(--line);border-radius:0;
-  background:none;font-size:11px;letter-spacing:.12em}
-#fhBtn::after{content:"→";margin-left:10px}
-#fhBtn:hover{background:none;border-bottom-color:var(--gold)}
-#groundPills{right:32px;top:50%;gap:4px}
-#warpFab,#gestFab{width:108px;min-height:44px;padding:0 0 8px;border:0;border-bottom:1px solid var(--hairline);border-radius:0;
-  background:none;backdrop-filter:none;-webkit-backdrop-filter:none;color:var(--dim);font-size:10px;letter-spacing:.16em;text-align:right}
-#warpFab .ic,#gestFab .ic{display:none}
-#warpFab:hover,#gestFab:hover{color:var(--gold);border-bottom-color:var(--gold)}
-.sx-toast{top:148px;left:32px;transform:none;width:360px;max-width:360px;padding:0 34px 0 12px;
-  border:0;border-left:1px solid var(--hairline);border-radius:0;background:none;box-shadow:none;
-  backdrop-filter:none;-webkit-backdrop-filter:none;color:var(--dim);font-size:10px;line-height:1.65;
-  letter-spacing:.03em;text-shadow:0 1px 8px #030510}
-.sx-toast button{right:-8px;top:-8px;width:44px;height:44px;color:var(--dim);font-size:16px}
-.sx-toast button:hover{color:var(--gold)}
-#nav{left:0;right:0;bottom:0;width:100%;height:68px;padding:0 clamp(16px,4vw,56px);transform:none;
-  justify-content:center;gap:clamp(6px,1.8vw,24px);border:0;border-top:1px solid var(--hairline);border-radius:0;
-  background:linear-gradient(180deg,rgba(3,5,16,.42),rgba(3,5,16,.94));backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
-#nav button{position:relative;height:68px;padding:0 clamp(8px,1.4vw,18px);border-radius:0;background:none;
-  color:var(--dim);font-size:12px;line-height:1.2;letter-spacing:.14em;white-space:nowrap}
-#nav button::after{content:"";position:absolute;left:clamp(8px,1.4vw,18px);right:clamp(8px,1.4vw,18px);bottom:0;
-  height:2px;background:var(--gold);opacity:0;transform:scaleX(.4);transition:opacity .3s,transform .3s var(--ease)}
-#nav button:hover{color:var(--ink)}
-#nav button.on{background:none;color:var(--gold)}
-#nav button.on::after{opacity:1;transform:scaleX(1)}
-#panel{top:88px;right:0;bottom:68px;width:400px;max-width:calc(100vw - 32px);border:0;border-left:1px solid var(--hairline);
-  border-radius:0;background:rgba(7,11,22,.94);box-shadow:-24px 0 80px rgba(0,0,0,.28)}
-#panelHead{padding:18px 24px 15px;border-bottom:1px solid var(--hairline)}
-#panelTitle{font-size:14px;letter-spacing:.24em}
-#panelClose{min-width:44px;min-height:44px}
-#panelBody{padding:24px}
-body #xzCap{max-width:286px}
-body #xzCap .box{padding:10px 14px;border:0;border-left:1px solid var(--line);border-radius:0;
-  background:rgba(7,11,22,.8);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:none}
-body #xzCap .who{font-size:9px;letter-spacing:.2em}
-body #xzCap .box{font-size:12px;line-height:1.8}
-body #xzCap .box>span{display:block}
-body #xzChip,body #xzChip2{min-height:44px;margin:8px 0 0;padding:4px 0;border:0;border-bottom:1px solid var(--line);
-  border-radius:0;background:none;font-size:11px;letter-spacing:.1em}
-body #xzChip2{margin-left:16px}
-body #xzChip:hover,body #xzChip2:hover{background:none;border-bottom-color:var(--gold)}
-body #xzPlan{bottom:82px}
-body #xzPlan button{border-radius:0;background:rgba(7,11,22,.72)}
-@media (max-width:860px){
-  #topbar{padding:16px 18px}
-  #topbar::after{left:18px;right:18px}
-  #brand .zh{font-size:19px;letter-spacing:.18em}
-  #brand .en{display:none}
-  #topRight{gap:14px}
-  #topstat{font-size:9px;letter-spacing:.08em}
-  #cityWalkLink{font-size:10px;letter-spacing:.08em}
-  #modeBtn{padding-left:14px;font-size:10px;letter-spacing:.1em}
-  .home-flow{top:80px;left:18px}
-  .home-flow button{padding:0 12px;font-size:9px}
-  .sx-toast{top:136px;left:18px;width:310px;max-width:310px}
-  #firstHint{left:18px;bottom:86px;width:310px;max-width:310px}
-  #groundPills{right:18px}
-  #warpFab,#gestFab{width:88px;font-size:9px}
-  #nav{height:62px;padding:0 12px;gap:4px;overflow-x:auto;justify-content:flex-start;scrollbar-width:none}
-  #nav::-webkit-scrollbar{display:none}
-  #nav button{height:62px;padding:0 12px;font-size:11px;letter-spacing:.08em}
-  #nav button::after{left:12px;right:12px}
-  #panel{top:auto;right:12px;bottom:62px;left:12px;width:auto;max-height:52vh;border:1px solid var(--hairline)}
-  body #xzPlan{bottom:74px}
-}
-@media (max-width:600px){
-  #topbar{display:grid;grid-template-columns:1fr auto;gap:8px;padding:14px 16px 10px}
-  #brand{grid-column:1/-1}
-  #topRight{grid-column:1/-1;width:100%;justify-content:space-between;gap:10px}
-  #topstat{text-align:left;font-size:8.5px;line-height:1.7;letter-spacing:.04em}
-  #cityWalkLink{font-size:9px;letter-spacing:.04em}
-  #modeBtn{padding-left:12px;font-size:9px;letter-spacing:.06em}
-  .home-flow{top:110px;left:16px}
-  .home-flow button{padding:0 10px;font-size:8.5px;letter-spacing:.06em}
-  .sx-toast{top:166px;left:16px;width:min(258px,calc(100vw - 116px));max-width:none;
-    padding-left:10px;padding-right:24px;font-size:9px}
-  #firstHint{left:16px;bottom:82px;width:min(320px,calc(100vw - 116px));max-width:none;padding-left:14px}
-  #firstHint .fh-d{font-size:11px;line-height:1.75}
-  #groundPills{right:16px;top:166px;transform:none;gap:2px}
-  #warpFab,#gestFab{width:76px;min-height:44px;font-size:8.5px;letter-spacing:.08em}
-  #panel{right:0;bottom:62px;left:0;max-width:none;max-height:54vh;border-right:0;border-bottom:0;border-left:0}
-  #panelBody{padding:20px}
-  body #xzCap{max-width:230px}
-}
-@media (max-height:650px) and (min-width:601px){
-  #firstHint{bottom:84px}
-  #firstHint .fh-d{display:none}
-  .home-flow{top:78px}
-}
-@media (prefers-reduced-motion: reduce){
-  #nav button,#nav button::after,#cityWalkLink,#modeBtn,#firstHint,#fhBtn,#warpFab,#gestFab{transition:none}
 }
 </style>
 </head>
@@ -597,22 +471,8 @@ body #xzPlan button{border-radius:0;background:rgba(7,11,22,.72)}
   <div id="brand"><span class="zh">星阑归序</span><span class="en">把失去的星空找回来</span></div>
   <div id="topRight">
     <div id="topstat"><span id="statStars"></span><br><span id="statView"></span></div>
-    <a id="cityWalkLink" href="city-walk.html?v=20261127i">城市夜空</a>
     <button id="modeBtn">回到宇宙</button>
   </div>
-</div>
-
-<div class="home-flow" role="group" aria-label="主页对照工具">
-  <button id="btnResetHome" type="button">重置对照</button>
-  <button id="btnDataHome" type="button">本机数据</button>
-  <button id="btnRecentHome" type="button" aria-expanded="false" aria-controls="homeRecent">最近对照</button>
-</div>
-<div class="home-recent" id="homeRecent" hidden>
-  <button class="sx-card-close" id="btnRecentClose" type="button" aria-label="关闭最近对照">×</button>
-  <h3>最近对照</h3>
-  <p class="p-note">主页只恢复真实时段与预设城市；历史轨道请到城市漫游页查看。</p>
-  <div class="recent-list" id="homeRecentList"></div>
-  <button class="btn ghost" id="btnRecentAll" type="button">查看全部（最多3条）</button>
 </div>
 
 <div id="nav">
@@ -620,9 +480,10 @@ body #xzPlan button{border-radius:0;background:rgba(7,11,22,.72)}
   <button data-sec="poem">意象归天</button>
   <button data-sec="ask">星问</button>
   <button data-sec="data">数据</button>
+  <button data-sec="agent">科研智能体</button>
+  <button data-sec="research">逐星研究实验</button>
   <button data-sec="solar">太阳系</button>
   <button data-sec="act">今晚</button>
-  <button data-sec="gear">手机外设</button>
 </div>
 
 <div id="panel">
@@ -630,7 +491,7 @@ body #xzPlan button{border-radius:0;background:rgba(7,11,22,.72)}
   <div id="panelBody">
 
     <div class="sec on" id="sec-light">
-      <div class="p-note">全球约 80% 的人口生活在光污染夜空之下，约三分之一的人再也看不见银河（Falchi et al., 2016, Science Advances）。站在你选的城市抬头，拖动滑块，看见可见恒星数随当前模型阈值变化。</div>
+      <div class="p-note">全球约 80% 的人口生活在光污染夜空之下，约三分之一的人再也看不见银河（Falchi et al., 2016, Science Advances）。站在你选的城市抬头，拖动滑块，看真实星表里的星如何被城市灯光一颗颗吞没。</div>
       <div class="sky-site">
         <select id="citySel" aria-label="观测城市"></select>
         <span id="hourVal">今夜 22:00</span>
@@ -653,7 +514,7 @@ body #xzPlan button{border-radius:0;background:rgba(7,11,22,.72)}
       <div id="visLine"></div>
       <div class="bigstat">
         <div class="cell"><div class="num" id="stVisible">—</div><div class="cap">此刻可见恒星</div></div>
-        <div class="cell"><div class="num" id="stLost">—</div><div class="cap">低于模型阈值</div></div>
+        <div class="cell"><div class="num" id="stLost">—</div><div class="cap">被光害吞没</div></div>
       </div>
       <div class="p-sub">暗夜分界线</div>
       <div class="p-note">同一天空、同一时刻，左右各用一套光害参数渲染。左边是这片天空本来的样子，右边是你此刻抬头看到的——拖动中缝，自己看差在哪里。</div>
@@ -665,20 +526,22 @@ body #xzPlan button{border-radius:0;background:rgba(7,11,22,.72)}
       <button class="btn" id="btnHunt">开始「今夜找星」</button>
       <div class="p-sub">出门核对：自己数星星</div>
       <div class="p-note" id="verifyCard">上面的每个数字都该能被你亲眼推翻。到「光害对照」选好后半夜、无月晴夜，走出门，按卡片给的方位和天区窗口数一遍。</div>
-      <button class="btn ghost" id="btnVerify" data-rearm="1">按当前条件换一局并锁定</button>
-      <div class="p-note">卡片生成后即锁定；改城市、时刻或光害不会改写旧预测。数完回来，按协议填写实际颗数、时间、现场地点和真实朝向，记录只存在你本机。任一硬条件不达标，只判「条件不足」——既不算佐证，也不算推翻。导出的有效证据只含 schema 3、摘要有效且可比的记录；旧版或损坏记录保留在本机但隔离。</div>
+      <button class="btn ghost" id="btnVerify">换一局核对窗口</button>
+      <div class="p-note">数完回来，把实际颗数和当晚条件照协议填进去，站点按 <span id="m1TolNote">±2</span> 颗协议自动判定，记录只存在你本机。带「必填」的任一条缺项或不达标，内核只判「条件不足」——既不算佐证，也不算推翻。记录前别改城市/时刻/光害等级，否则预测会变。导出 JSON 可归档进研究留痕。</div>
       <div class="m1form">
         <label for="m1Actual">实测颗数（必填）</label>
         <input id="m1Actual" type="number" min="0" max="999" step="1" inputmode="numeric" placeholder="窗口内逐颗点到的颗数，含锚星" aria-label="实际数到的颗数">
         <label for="m1CountAt">实际计数时间（必填）</label>
         <input id="m1CountAt" type="datetime-local" aria-label="实际开始数星星的当地时刻" max="2999-12-31T23:59">
         <input id="m1CardHours" type="hidden" value="">
+        <input id="m1CardDate" type="hidden" value="">
         <label for="m1Dark">暗适应分钟（必填）</label>
         <input id="m1Dark" type="number" min="0" max="600" step="1" inputmode="numeric" placeholder="≥20，别看手机" aria-label="暗适应时长（分钟）">
         <label for="m1Method">计数方法（必填）</label>
         <select id="m1Method" aria-label="计数方法">
           <option value="">请选择</option>
-          <option value="point">裸眼逐颗点数（一颗一指）</option>
+          <option value="point">逐颗点数（一颗一指）</option>
+          <option value="photo">照片回看数</option>
           <option value="sweep">扫一眼报约数</option>
         </select>
         <label for="m1Window">天区窗口（必填）</label>
@@ -706,51 +569,37 @@ body #xzPlan button{border-radius:0;background:rgba(7,11,22,.72)}
           <option value="none">无月</option>
           <option value="some">有月</option>
         </select>
-        <label for="m1Place">具体地点（必填，与卡面一致）</label>
+        <label for="m1Place">具体地点（复核）</label>
         <input id="m1Place" type="text" maxlength="120" placeholder="省市县区 + 脚下位置，如 北京市朝阳区××小区楼下" aria-label="具体观测地点">
-        <label for="m1Lat">纬度（必填）</label>
+        <label for="m1Lat">纬度（复核）</label>
         <input id="m1Lat" type="number" min="-90" max="90" step="0.0001" inputmode="decimal" placeholder="如 39.9042" aria-label="观测点纬度">
-        <label for="m1Lon">经度（必填）</label>
+        <label for="m1Lon">经度（复核）</label>
         <input id="m1Lon" type="number" min="-180" max="180" step="0.0001" inputmode="decimal" placeholder="如 116.4074" aria-label="观测点经度">
-        <label for="m1CoordSrc">坐标来源（必填）</label>
+        <label for="m1CoordSrc">坐标来源（复核）</label>
         <select id="m1CoordSrc" aria-label="经纬度来源">
           <option value="">请选择</option>
           <option value="gps">手机 GPS 现读</option>
           <option value="map">抄自地图定位点</option>
           <option value="site">站点预设场地（不可用于复核）</option>
         </select>
-        <button class="btn ghost" id="m1FillPlace" type="button">把锁定预测的地点与方向带入表单</button>
+        <button class="btn ghost" id="m1FillPlace" type="button">把站上这个观测点抄进记录</button>
         <div class="p-note" id="m1FillMsg"></div>
-        <label for="m1Az">实际方位角（必填，北 0° 顺时针）</label>
-        <input id="m1Az" type="number" min="0" max="359.9999" step="0.01" inputmode="decimal" placeholder="现场罗盘读数" aria-label="实际方位角">
-        <label for="m1Alt">实际仰角（必填，地平线 0°）</label>
-        <input id="m1Alt" type="number" min="0" max="90" step="0.01" inputmode="decimal" placeholder="现场仰角读数" aria-label="实际仰角">
-        <label for="m1Anchor">实际锚星编号（必填）</label>
-        <input id="m1Anchor" type="number" min="0" step="1" inputmode="numeric" placeholder="卡面锚星的 HYG 编号" aria-label="实际锚星编号">
-        <label for="m1WindowRadius">实际窗口角半径（必填，固定 5°）</label>
-        <input id="m1WindowRadius" type="number" min="5" max="5" step="5" inputmode="decimal" placeholder="一拳宽＝直径10°，半径5°" aria-label="实际窗口角半径">
         <label for="m1Nelm">NELM 自评（复核）</label>
         <input id="m1Nelm" type="number" min="-2" max="8" step="0.1" inputmode="decimal" placeholder="独立自评，别抄 Bortle 反查值" aria-label="肉眼极限星等自评">
       </div>
-      <button class="btn ghost" id="m1Now" data-rearm="1">计数时间填此刻</button>
-      <button class="btn" id="m1Record" data-rearm="1">记录并判定</button>
-      <button class="btn ghost" id="m1Export" data-rearm="1">导出记录 JSON</button>
+      <button class="btn ghost" id="m1Now">计数时间填此刻</button>
+      <button class="btn" id="m1Record">记录并判定</button>
+      <button class="btn ghost" id="m1Export">导出记录 JSON</button>
       <div id="m1Verdict" role="status" aria-live="polite"></div>
       <div id="m1History"></div>
-      <div class="p-sub">模型阈值外的文化锚点</div>
+      <div class="p-sub">被吞没的文化</div>
       <div class="p-note" id="lostCulture"></div>
       <button class="btn ghost" id="btnCounter">推演：如果这一夜回到暗空</button>
       <button class="btn ghost" id="btnCity">回到此刻的城市</button>
-      <button class="btn" id="btnResetHomePanel" type="button">重置对照</button>
     </div>
 
     <div class="sec" id="sec-poem">
       <div class="p-note">每一句诗，都锚定在真实恒星上。点选一首，飞向它写下的那片星空。</div>
-      <details class="poem-history" id="poemHistory" hidden>
-        <summary>最近浏览（最多10首）</summary>
-        <p class="p-note">仅恢复主页支持的城市与真实时段，不切换诗词，也不恢复或伪造历史年代。</p>
-        <div id="poemHistoryList"></div>
-      </details>
       <div id="poemList" style="margin-top:14px"></div>
       <div id="poemView" style="display:none">
         <div id="poemTitle"></div>
@@ -766,13 +615,13 @@ body #xzPlan button{border-radius:0;background:rgba(7,11,22,.72)}
       <div class="p-note">本地检索管线（BM25 ⊕ 向量 ⊕ RRF 融合），查得到才回答，查不到就直说。置信度四级公示。</div>
       <div id="askRow" style="margin-top:12px">
         <input id="askInput" type="text" maxlength="120" placeholder="问一句，如：七月流火是什么意思？" autocomplete="off">
-        <button class="btn" id="askBtn" style="margin:0" data-rearm="1">问</button>
+        <button class="btn" id="askBtn" style="margin:0">问</button>
       </div>
       <div id="confBadge" style="display:none"></div>
       <div id="askOut"></div>
       <div id="askSrc"></div>
       <div id="keyRow">
-        <div class="p-note">可选：填入 DeepSeek API Key 启用「延伸讲解」。Key 只存在你本机浏览器，不进入本站服务器；仅发送至 api.deepseek.com。清空输入框或点「清除 Key」即从本机删除，立即回到完全离线。隐私模式下仅用于当前页面，不写入或改动本机存储。</div>
+        <div class="p-note">可选：填入 DeepSeek API Key 启用「延伸讲解」。Key 只存在你本机浏览器，不进入本站服务器；仅发送至 api.deepseek.com。清空输入框或点「清除 Key」即从本机删除，立即回到完全离线。</div>
         <div style="display:flex;gap:8px;align-items:center">
           <input id="keyInput" type="password" placeholder="sk-…（可留空，完全离线可用）" autocomplete="off" style="flex:1">
           <button class="btn" id="keyForget" style="margin:0;white-space:nowrap">清除 Key</button>
@@ -787,6 +636,31 @@ body #xzPlan button{border-radius:0;background:rgba(7,11,22,.72)}
       <div class="p-note">统计对象为 HYG v4.0 全部 109400 颗真实恒星（含暗星），按各 Bortle 级肉眼极限星等门控；不含程序化结构层。银河全景与旋臂为示意，已标注。<br>这张图的口径是「全天空」；「此刻头顶」面板里的数字是「此刻、此地、地平线以上、扣掉大气消光」，同一天空两个口径会差一半左右，不要混着用。</div>
     </div>
 
+    <div class="sec" id="sec-agent">
+      <div class="p-note">把一次观测研究拆成规划、取数、计算、独立复核、报告五个角色。调度器按 DAG 依赖推进，用动态优先级与最少负载分配任务；复核不通过时退回计算节点重算，重试有上限，判据不放宽。</div>
+      <div class="agent-flow"><span>规划</span><i>→</i><span>取数</span><i>→</i><span>计算</span><i>→</i><span>独立复核</span><i>→</i><span>报告</span></div>
+      <div class="agent-controls">
+        <label for="agentCount">任务数</label>
+        <select id="agentCount"><option value="6">6 条</option><option value="12" selected>12 条</option><option value="24">24 条</option></select>
+        <label for="agentConc">并发</label>
+        <input id="agentConc" type="range" min="1" max="4" step="1" value="4">
+        <span id="agentConcVal">4</span>
+      </div>
+      <button class="btn" id="agentRun" type="button">运行多智能体闭环</button>
+      <div class="agent-metrics" id="agentMetrics">
+        <div class="cell"><div class="num" id="amTime">—</div><div class="cap">总耗时 ms</div></div>
+        <div class="cell"><div class="num" id="amRate">—</div><div class="cap">成功率</div></div>
+        <div class="cell"><div class="num" id="amLoop">—</div><div class="cap">自循环次数</div></div>
+        <div class="cell"><div class="num" id="amSpeed">—</div><div class="cap">吞吐 / 秒</div></div>
+        <div class="cell"><div class="num" id="amRetry">—</div><div class="cap">重试次数</div></div>
+        <div class="cell"><div class="num" id="amWorker">—</div><div class="cap">参与 Worker</div></div>
+      </div>
+      <div class="p-note" id="agentStatus" role="status" aria-live="polite">尚未运行。所有任务在浏览器本地执行，不联网、不上传观测数据。</div>
+      <div class="p-sub">运行轨迹</div>
+      <div class="agent-trace" id="agentTrace"><div class="row">等待运行…</div></div>
+      <div class="p-note" style="margin-top:10px">可复跑证据：<code>_tools/test_research_agent.js</code> 与 <code>_tools/benchmark_agent.js</code>；基准日志见 <code>01_留痕/环节5_结果验证/20261127_多智能体调度基准_v20261128e.txt</code>。</div>
+    </div>
+
     <div class="sec" id="sec-solar">
       <div class="p-note">行星位置由 J2000 轨道要素每帧解开普勒方程实时计算——打开这一刻，它们就在真实方位。点选任意行星，镜头连续飞抵。</div>
       <div id="solarList" style="margin-top:12px"></div>
@@ -799,13 +673,13 @@ body #xzPlan button{border-radius:0;background:rgba(7,11,22,.72)}
 
       <div class="p-sub">① 你今晚失去了什么</div>
       <div class="act-lead" id="actNow"></div>
-      <div class="p-note">这不是全球平均，是你选的城市、此刻与当前模型下的头顶可见性差异。到「光害对照」拖一下滑块、拉开分界线，看见可见恒星数随模型阈值变化。</div>
+      <div class="p-note">这不是全球平均，是你选的城市、此刻、头顶这片天的真实损失。到「光害对照」拖一下滑块、拉开分界线，亲眼看着星被一颗颗盖掉。</div>
 
       <div class="p-sub">② 它伤到的，不止是看星</div>
       <div class="ev-legend">每条都标了证据强度：<span class="ev ev-solid">证据充分</span> 大量实地研究 · <span class="ev ev-mid">可核验 · 中等</span> 本站可复算 / 文化事实 · <span class="ev ev-soft">研究积累中</span> 多为相关性，不作因果断言。</div>
       <div class="harm-item main">
         <div class="t">文化与心理的失去<span class="ev ev-mid">可核验 · 中等</span><span class="tier">主线</span></div>
-        <div class="d">银河一旦看不见，「河汉」「牵牛织女」就从抬头可见的实物，变成书本里的名词。几千年来靠星象定节气、辨方向、写诗的传统，断了和真实天空的连接。这不是抽象的损失：本站此刻就能算给你看——按当前模型口径，你头顶的银河结构可能已低于可见阈值。</div>
+        <div class="d">银河一旦看不见，「河汉」「牵牛织女」就从抬头可见的实物，变成书本里的名词。几千年来靠星象定节气、辨方向、写诗的传统，断了和真实天空的连接。这不是抽象的损失：本站此刻就能算给你看——你头顶的银河，已经没了。</div>
       </div>
       <div class="harm-item">
         <div class="t">生态的伤害<span class="ev ev-solid">证据充分</span></div>
@@ -826,11 +700,6 @@ body #xzPlan button{border-radius:0;background:rgba(7,11,22,.72)}
 
       <div class="p-sub">④ 诚实地说：一盏灯改不了整座城</div>
       <div class="p-note">个人行动是「参与」，不是「解决」。真正能减光污染的，是从个人到集体再到政策的层层放大——下面按真实量级排，不夸大任何一档。</div>
-      <div class="act-tabs" role="tablist" aria-label="行动类型">
-        <button id="actObserve" type="button" role="tab" aria-selected="false">今晚观星</button>
-        <button id="actDaily" type="button" role="tab" aria-selected="true" class="on">日常行动</button>
-      </div>
-      <div class="p-note">主页仅使用真实时段，不切换历史轨道。</div>
       <div id="actList"></div>
       <div class="p-sub">这一页没有的滑杆，现实里存在</div>
       <div class="p-note">你在本站拖动的光害滑杆是修辞——现实里没有拨一下就让全城变暗的旋钮。但现实的开关确实存在，而且刚刚变硬：<b>2026 年 8 月 15 日施行的《生态环境法典》专设「光污染防治」一章</b>，这是我国首次在国家法律层面系统规制光污染——广告牌、媒体立面墙、体育场、施工照明等必须采取措施防止、减轻光污染，造成扰民且拒不改正的，处五千元以上五万元以下罚款。更早一步，2022 年施行的新修改《上海市环境保护条例》已把光污染写入地方性法规，禁止直射住宅窗户的投光、激光景观照明。你家被晃，记住这条最短路径：拍视频留证据 → 打 <b>12345</b> 政务服务热线 → 工单派给城管/生态环境部门 → 责令整改，拒不改正就有罚则。这是你手里合法、可拨动的那个滑杆。</div>
@@ -839,40 +708,6 @@ body #xzPlan button{border-radius:0;background:rgba(7,11,22,.72)}
       <div class="p-sub">把这一刻带走</div>
       <div class="p-note">生成一张双联明信片：左边是这片天空本来的样子，右边是你此刻看到的。上面印着此刻的真实星数，还印着一句可被推翻的预测——发给身边的人：别信它，今晚自己出门数一遍。</div>
       <button class="btn" id="btnCard2">生成双联明信片</button>
-    </div>
-
-    <div class="sec" id="sec-gear">
-      <div class="p-note">手机在这里不是「另一个页面」：它把朝向交给电脑，电脑用同一份换算、同一片天空、同一个内核把画面转过去。方向换算全项目只有 <b>core/pose.js</b> 一份，谁都不许再写第二份。</div>
-      <div class="p-sub">连接状态</div>
-      <div class="p-sub" id="compStat">正在探测本机外设服务…</div>
-      <div id="compGuide" style="display:none">
-        你现在是从网上打开这个页面的，它连不到你自己电脑上的外设服务——浏览器不允许一个网页去敲你本机的端口，这是安全限制，不是页面坏了。<br>
-        手机外设属于<b>本机功能</b>：在你自己的电脑上双击项目根目录的 <b>启动手机外设.bat</b>，窗口保持打开，它会自动把这一页打开。<br>
-        这一页的「手机外设」里<b>直接就长着那张二维码</b>：手机连<b>和电脑同一个 Wi-Fi</b>，用<b>相机</b>对着它扫即可，全程不用抄地址、不用打字、不用输房间码，也不必再去别的页面找码；第一次会弹一句「连接不是私人连接」，点一次「继续访问」，以后不再问。<br>
-        没有项目包的人：线上版照常提供天空、预测与可证伪核对，手机外设这一节对你不适用，不影响其余功能。
-      </div>
-      <div class="c-row"><span class="c-key">房间码</span><b id="compRoom">—</b></div>
-      <div id="compQrBox" style="display:none">
-        <div class="p-sub">扫码把手机接上 —— 码就在这页里</div>
-        <img id="compQr" alt="手机端入口二维码">
-        <div id="compQrNote">正在探测本机外设服务…</div>
-      </div>
-      <div class="c-row"><span class="c-key">手机端</span><b id="compPhoneUrl">—</b></div>
-      <div class="c-row"><span class="c-key">手机</span><b id="compDevice">—</b></div>
-      <div class="p-sub">手机朝向</div>
-      <div class="c-row"><span class="c-key">读数</span><b id="compPose">无读数</b></div>
-      <label class="c-sw"><input type="checkbox" id="compAim" checked>手机朝向驱动画面（关掉后手机只显示，不动天空）</label>
-      <label class="c-sw"><input type="checkbox" id="compShake">摇一摇换光害一档（会改动预测输入，默认关）</label>
-      <div class="p-sub">手机照片</div>
-      <img id="compPhoto" alt="手机刚拍的一张">
-      <div class="p-note" id="compPhotoNote">还没收到照片。照片只作体验层显示，不进入 Bortle、预测卡或判定。</div>
-      <div class="p-sub">双向</div>
-      <button class="btn" id="compShootBtn" type="button">让手机拍一张</button>
-      <button class="btn ghost" id="compCardBtn" type="button">把这张预测卡发给手机</button>
-      <button class="btn ghost" id="compStopBtn" type="button">断开外设</button>
-      <div class="c-row"><span class="c-key">事件</span><b id="compEvents">—</b></div>
-      <div class="p-sub">这条链路的边界</div>
-      <div class="p-note">手机能给的只有：朝向、时间、地点、一张照片。它给不了 Bortle、NELM 或天顶天空亮度——普通环境光传感器测的是局部照度，换算不出这些量，所以本站不拿它改预测。可证伪的星数预测仍然只由内核算出、由你的裸眼计数来确认或推翻。</div>
     </div>
 
   </div>
@@ -914,7 +749,7 @@ body #xzPlan button{border-radius:0;background:rgba(7,11,22,.72)}
 <div id="gestHud">
   <video id="gestVideo" muted playsinline autoplay></video>
   <div class="g-row"><span id="gestStatus">…</span><button id="gestClose" aria-label="关闭手势">关</button></div>
-  <button id="gestEmu" type="button" role="switch" aria-checked="false"><span class="g-emu-label">鼠标模拟：关</span></button>
+  <div id="gestRecognition" role="status" aria-live="polite">100% 识别 · 手指已静止</div>
   <div id="gestRead"></div>
   <div class="g-note">画面只在本机内存处理 · 不上传、不录制</div>
 </div>
@@ -942,7 +777,7 @@ body #xzPlan button{border-radius:0;background:rgba(7,11,22,.72)}
   </div>
   <div class="h-acts">
     <button id="huntDark" style="display:none">看一眼暗夜</button>
-    <button id="huntAgain" style="display:none" data-rearm="1">再来一局</button>
+    <button id="huntAgain" style="display:none">再来一局</button>
     <button id="huntExit">退出</button>
   </div>
 </div>
@@ -974,23 +809,22 @@ body #xzPlan button{border-radius:0;background:rgba(7,11,22,.72)}
 <div id="introFade"></div>
 <div id="fatal"></div>
 
-<script src="vendor/three.min.js?v=20261127i"></script>
-<script src="data/stars.js?v=20261127i"></script>
-<script src="core/ground.js?v=20261127i"></script>
-<script src="core/pose.js?v=20261127i"></script>
-<script src="core/warp.js?v=20261127i"></script>
-<script src="core/gesture.js?v=20261127i"></script>
-<script src="core/engine.js?v=20261127i"></script>
-<script src="core/planets3d.js?v=20261127i"></script>
-<script src="core/bm25.js?v=20261127i"></script>
-<script src="core/vector.js?v=20261127i"></script>
-<script src="core/rrf.js?v=20261127i"></script>
-<script src="core/retrieve.js?v=20261127i"></script>
-<script src="data/corpus.js?v=20261127i"></script>
-<script src="core/m1.js?v=20261127i"></script>
-<script src="core/experience.js?v=20261127i"></script>
-<script src="app.js?v=20261127i"></script>
-<script src="core/navigator.js?v=20261127i"></script>
-<script src="core/companion.js?v=20261127i"></script>
+<script src="vendor/three.min.js?v=20261128e"></script>
+<script src="data/stars.js?v=20261128e"></script>
+<script src="core/predict.js?v=20261128e"></script>
+<script src="core/ground.js?v=20261128e"></script>
+<script src="core/warp.js?v=20261128e"></script>
+<script src="core/gesture.js?v=20261128e"></script>
+<script src="core/engine.js?v=20261128e"></script>
+<script src="core/planets3d.js?v=20261128e"></script>
+<script src="core/bm25.js?v=20261128e"></script>
+<script src="core/vector.js?v=20261128e"></script>
+<script src="core/rrf.js?v=20261128e"></script>
+<script src="core/retrieve.js?v=20261128e"></script>
+<script src="data/corpus.js?v=20261128e"></script>
+<script src="core/m1.js?v=20261128e"></script>
+<script src="core/research_agent.js?v=20261128e"></script>
+<script src="app.js?v=20261128e"></script>
+<script src="core/navigator.js?v=20261128e"></script>
 </body>
 </html>

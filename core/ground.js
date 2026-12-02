@@ -1,7 +1,7 @@
 /* ============================================================================
  * 星阑归序 · core/ground.js
  * 地面仰望：以人的视角看真实夜空
- *   - HYG J2000 赤道坐标 → 实时恒星时 → 地平坐标（顶点着色器内完成旋转）
+ *   - HYG J2000 坐标 + 自行 → 观测日期平春分点 → 地平坐标（与预测卡共用内核）
  *   - 大气消光：近地平线的星先被吞掉（airmass 近似，非美术调色）
  *   - 银河带：按真实银极/银心取向生成（示意层，全站统一标注）
  *   - 城市光穹与三维天际线：程序化几何，无贴图
@@ -13,9 +13,6 @@
 
   var R_SKY = 40000, DEG = Math.PI / 180;
   var BORTLE_LIMIT = [7.6, 7.1, 6.6, 6.1, 5.6, 5.1, 4.6, 4.1, 3.5];
-  var MODEL_VERSION = 'ground-horizon-extinction-v1', CATALOG = 'HYG v4.0';
-  var EXTINCTION = 0.26, HORIZON = 0.01, TIME_ZONE = '+08:00';
-  var predictedAtMs = 0, observationNight = '';
   var CITIES = [
     { name: '北京', lat: 39.9042, lon: 116.4074 },
     { name: '上海', lat: 31.2304, lon: 121.4737 },
@@ -114,7 +111,11 @@
   var splitOn = false, splitX = 0.5, splitDark = 1;   /* 暗夜分界线：左半「暗夜」/ 右半「此刻」 */
   var pick = null;
   var magOf = null, bvOf = null, bvColor = null;
-  var starGeoPos = null, starN = 0, visCache = null;
+  var starGeoPos = null, starJ2000 = null, starPMRA = null, starPMDec = null, starPMKnown = null;
+var starN = 0, visCache = null, starPosAttr = null;
+var mwJ2000 = null, hazeJ2000 = null, precession = new THREE.Matrix3();
+var currentUtcMs = null, observationDate = '';
+var EPOCH_MODEL = 'J2000 + HYG linear proper motion + IAU-1976 precession; UTC≈TT; nutation/aberration not modeled';
   var _v = new THREE.Vector3(), _m = new THREE.Matrix3();
 
   function starMaterial(cfg) {
@@ -191,11 +192,13 @@
     mw.renderOrder = -1;
     scene.add(mw);
     mwObj = mw;
+    mwJ2000 = pos;
     mwHazeMat = starMaterial({ scale: 7.5, max: 26, limit: 99, ext: 0.26, dim: 0.10, spike: 0, twinkle: 0 });
     var mh = new THREE.Points(geo(hpos, hcol, hmag, hi), mwHazeMat);
     mh.renderOrder = -1;
     scene.add(mh);
     hazeObj = mh;
+    hazeJ2000 = hpos;
   }
   function ang(a, b) {
     var d = (a - b) % (Math.PI * 2);
@@ -260,21 +263,28 @@
     buildSkyline();
     buildMilkyWay();
 
+    if (!window.PREDICT) throw new Error('PREDICT kernel required for epoch propagation');
     var n = cfg.realN;
     starN = n;
+    starJ2000 = new Float32Array(cfg.pos.subarray(0, n * 3));
+    starPMRA = cfg.pmra; starPMDec = cfg.pmdec; starPMKnown = cfg.pmKnown;
+    if (!starPMRA || !starPMDec || !starPMKnown || starPMRA.length !== n || starPMDec.length !== n || starPMKnown.length !== n) {
+      throw new Error('STAR_DATA proper-motion arrays missing or length mismatch');
+    }
     var p = new Float32Array(n * 3), c = new Float32Array(n * 3), m = new Float32Array(n);
     for (var i = 0; i < n; i++) {
-      p[i * 3] = cfg.pos[i * 3]; p[i * 3 + 1] = cfg.pos[i * 3 + 1]; p[i * 3 + 2] = cfg.pos[i * 3 + 2];
+      p[i * 3] = starJ2000[i * 3]; p[i * 3 + 1] = starJ2000[i * 3 + 1]; p[i * 3 + 2] = starJ2000[i * 3 + 2];
       bvColor(bvOf(i), c, i * 3);
       m[i] = magOf(i);
     }
     var sg = new THREE.BufferGeometry();
-    sg.setAttribute('position', new THREE.BufferAttribute(p, 3));
+    starPosAttr = new THREE.BufferAttribute(p, 3);
+    sg.setAttribute('position', starPosAttr);
     sg.setAttribute('aColor', new THREE.BufferAttribute(c, 3));
     sg.setAttribute('aMag', new THREE.BufferAttribute(m, 1));
     sg.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
     starGeoPos = p;
-    starMat = starMaterial({ scale: 2.5, max: 24, limit: 4.6, ext: EXTINCTION, dim: 1, spike: 1, twinkle: 1 });
+    starMat = starMaterial({ scale: 2.5, max: 24, limit: 4.6, ext: 0.26, dim: 1, spike: 1, twinkle: 1 });
     var stars = new THREE.Points(sg, starMat);
     stars.renderOrder = 0;
     scene.add(stars);
@@ -297,13 +307,36 @@
     resize(window.innerWidth, window.innerHeight);
   }
 
-  /* ---------- 时间 / 地点 ---------- */
-  function pad2(n) { return (n < 10 ? '0' : '') + n; }
-  function cityIso(ms) {
-    var d = new Date(ms + 8 * 3600000);
-    return d.getUTCFullYear() + '-' + pad2(d.getUTCMonth() + 1) + '-' + pad2(d.getUTCDate()) +
-      'T' + pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes()) + ':' + pad2(d.getUTCSeconds()) + TIME_ZONE;
+  function precessionMatrix(utcMs) {
+    return precession.fromArray(PREDICT.precessionMatrix(utcMs));
   }
+  function rotateLayer(base, attr) {
+    if (!base || !attr) return;
+    var out = attr.array;
+    for (var i = 0; i < base.length; i += 3) {
+      var x = base[i], y = base[i + 1], z = base[i + 2], e = precession.elements;
+      out[i] = e[0] * x + e[3] * y + e[6] * z;
+      out[i + 1] = e[1] * x + e[4] * y + e[7] * z;
+      out[i + 2] = e[2] * x + e[5] * y + e[8] * z;
+    }
+    attr.needsUpdate = true;
+  }
+  function updateEpochPositions(utcMs) {
+    precessionMatrix(utcMs);
+    var e = precession.elements, moved = [0, 0, 0];
+    for (var i = 0; i < starN; i++) {
+      var o = i * 3;
+      PREDICT.propagateVector(starJ2000[o], starJ2000[o + 1], starJ2000[o + 2],
+        starPMRA[i], starPMDec[i], !!starPMKnown[i], utcMs, e, moved);
+      starGeoPos[o] = moved[0]; starGeoPos[o + 1] = moved[1]; starGeoPos[o + 2] = moved[2];
+    }
+    starPosAttr.needsUpdate = true;
+    rotateLayer(mwJ2000, mwObj && mwObj.geometry.attributes.position);
+    rotateLayer(hazeJ2000, hazeObj && hazeObj.geometry.attributes.position);
+    visCache = null;
+  }
+
+  /* ---------- 时间 / 地点 ---------- */
   function setSite(c, h) {    if (c) city = c;
     if (typeof h === 'number') hours = h;
     /* 「今夜」= 离此刻最近的那个 18:00 起算的夜。
@@ -317,9 +350,9 @@
     if (anchor - nowCity > 12 * 3600000) anchor -= 86400000;
     else if (nowCity - anchor > 12 * 3600000) anchor += 86400000;
     var utcMs = anchor + (hours - 18) * 3600000 - 8 * 3600000;   // 城市当地 18:00 锚点 → 真实 UTC
-    predictedAtMs = utcMs;
-    var night = new Date(anchor);
-    observationNight = night.getUTCFullYear() + '-' + pad2(night.getUTCMonth() + 1) + '-' + pad2(night.getUTCDate());
+    currentUtcMs = utcMs;
+    observationDate = new Date(utcMs + 8 * 3600000).toISOString().slice(0, 10);
+    updateEpochPositions(utcMs);
     var dDays = (utcMs - Date.UTC(2000, 0, 1, 12, 0, 0)) / 86400000;
     var gmst = (18.697374558 + 24.06570982441908 * dDays) % 24;
     var lst = ((gmst + city.lon / 15) % 24 + 24) % 24;
@@ -353,7 +386,7 @@
   var NGP = eqFromRaDec(192.85948, 27.12825);
   var _n = new THREE.Vector3();
   function aimBand() {
-    _n.copy(NGP).applyMatrix3(rot);
+    _n.copy(NGP).applyMatrix3(precession).applyMatrix3(rot);
     var px = -_n.x * _n.y, py = 1 - _n.y * _n.y, pz = -_n.z * _n.y;   // 天顶在银道面内的投影
     var len = Math.sqrt(px * px + py * py + pz * pz);
     if (len < 1e-6) return;
@@ -393,14 +426,14 @@
   var _vs = new THREE.Vector3();
   function visibleStats(limit) {
     if (!built) return null;
-    var key = limit.toFixed(2) + '|' + lstDeg.toFixed(3) + '|' + city.lat.toFixed(5);
+    var key = limit.toFixed(2) + '|' + lstDeg.toFixed(3) + '|' + currentUtcMs;
     if (visCache && visCache.key === key) return visCache.val;
     var cnt = 0, above = 0;
     for (var i = 0; i < starN; i++) {
       _vs.set(starGeoPos[i * 3], starGeoPos[i * 3 + 1], starGeoPos[i * 3 + 2]).normalize().applyMatrix3(rot);
-      if (_vs.y <= HORIZON) continue;
+      if (_vs.y <= 0.01) continue;
       above++;
-      var m = magOf(i) + EXTINCTION * (1 / Math.max(_vs.y, 0.02) - 1);
+      var m = magOf(i) + 0.26 * (1 / Math.max(_vs.y, 0.02) - 1);
       if (m <= limit) cnt++;
     }
     var val = { visible: cnt, above: above, total: starN };
@@ -417,9 +450,9 @@
     if (az < 0) az += 360;
     var lim = BORTLE_LIMIT[bortle - 1];
     var am = 1 / Math.max(_v.y, 0.02);
-    var mEff = magOf(i) + EXTINCTION * (am - 1);
-    return { alt: alt, az: az, mag: magOf(i), mEff: mEff, up: _v.y > HORIZON,
-             visible: _v.y > HORIZON && mEff <= lim, limit: lim };
+    var mEff = magOf(i) + 0.26 * (am - 1);
+    return { alt: alt, az: az, mag: magOf(i), mEff: mEff, up: _v.y > 0.01,
+             visible: _v.y > 0.01 && mEff <= lim, limit: lim };
   }
 
   /* ---------- 视角 ---------- */
@@ -450,12 +483,6 @@
   function setYaw(v) {
     if (typeof v !== 'number' || !isFinite(v)) return;
     yawT = v * DEG;
-  }
-  /* 绝对仰角（度），与 setYaw 同一口径：两者都取自 whereIs 的 (方位, 高度)，
-     所以「对准某颗星」就是 setYaw(az)+setPitch(alt)，不需要第三条换算。 */
-  function setPitch(v) {
-    if (typeof v !== 'number' || !isFinite(v)) return;
-    pitchT = Math.max(-24, Math.min(84, v)) * DEG;
   }
 
   function placeMark() {
@@ -586,7 +613,7 @@
       _v.set(starGeoPos[i * 3], starGeoPos[i * 3 + 1], starGeoPos[i * 3 + 2]).normalize().applyMatrix3(rot);
       if (_v.y <= 0.10) continue;                                   // 贴地平线的会被楼和消光吃掉，不列
       var am = 1 / Math.max(_v.y, 0.02);
-      var mEff = magOf(i) + EXTINCTION * (am - 1);
+      var mEff = magOf(i) + 0.26 * (am - 1);
       if (mEff > lim) continue;
       _bl.push({ i: i, mag: magOf(i), mEff: mEff,
                  alt: Math.asin(_v.y) / DEG,
@@ -609,15 +636,15 @@
     if (!built || !(i >= 0) || i >= starN) return null;
     if (typeof rDeg !== 'number') rDeg = WINDOW_R;
     _wcA.set(starGeoPos[i * 3], starGeoPos[i * 3 + 1], starGeoPos[i * 3 + 2]).normalize().applyMatrix3(rot);
-    if (_wcA.y <= HORIZON) return null;
+    if (_wcA.y <= 0.01) return null;
     var lim = BORTLE_LIMIT[bortle - 1];
     var cosR = Math.cos(rDeg * DEG);
     var cnt = 0;
     for (var k = 0; k < starN; k++) {
       _wcB.set(starGeoPos[k * 3], starGeoPos[k * 3 + 1], starGeoPos[k * 3 + 2]).normalize().applyMatrix3(rot);
-      if (_wcB.y <= HORIZON) continue;
+      if (_wcB.y <= 0.01) continue;
       if (_wcA.dot(_wcB) < cosR) continue;
-      var m = magOf(k) + EXTINCTION * (1 / Math.max(_wcB.y, 0.02) - 1);
+      var m = magOf(k) + 0.26 * (1 / Math.max(_wcB.y, 0.02) - 1);
       if (m <= lim) cnt++;
     }
     return {
@@ -638,17 +665,21 @@
   }
   function state() {
     return { city: city.name, lat: city.lat, lon: city.lon, hours: hours, lst: lstDeg, bortle: bortle,
-             yaw: yaw / DEG, pitch: pitch / DEG, fov: fov,
-             predictedAt: cityIso(predictedAtMs), nightKey: observationNight, timeZone: TIME_ZONE,
-             modelVersion: MODEL_VERSION, catalog: CATALOG, horizon: HORIZON, extinction: EXTINCTION };
+             observationDate: observationDate, utcMs: currentUtcMs, epochModel: EPOCH_MODEL,
+             yaw: yaw / DEG, pitch: pitch / DEG, fov: fov };
   }
 
   window.GROUND = {
     build: build, update: update, render: render, resize: resize,
-    setBortle: setBortle, setSite: setSite, setPlace: setPlace, look: look, zoom: zoom, setFov: setFov, setYaw: setYaw, setPitch: setPitch,
+    setBortle: setBortle, setSite: setSite, setPlace: setPlace, look: look, zoom: zoom, setFov: setFov, setYaw: setYaw,
     pick: pickStar, mark: mark, state: state, cities: CITIES, visibleStats: visibleStats,
     whereIs: whereIs, setSplit: setSplit, splitInfo: splitInfo, brightest: brightest,
     windowCount: windowCount, fistWidth: function () { return FIST_W; },
-    screenOf: screenOf
+    screenOf: screenOf,
+    equatorialOf: function (i) {
+      if (!(i >= 0) || i >= starN || !starGeoPos) return null;
+      var o = i * 3, x = starGeoPos[o], y = starGeoPos[o + 1], z = starGeoPos[o + 2];
+      return { ra: (Math.atan2(y, x) / DEG + 360) % 360, dec: Math.asin(Math.max(-1, Math.min(1, z))) / DEG };
+    }
   };
 })();

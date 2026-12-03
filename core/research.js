@@ -312,7 +312,7 @@
     if (!isObj(observation)) fail('observation 必须是对象');
     text(observation.observation_id, 'observation_id');
     if (observation.card_id !== card.card_id) fail('card_id 不匹配');
-    oneOf(observation.state, ['seen', 'not_seen', 'unknown'], 'state');
+    oneOf(observation.state, ['seen', 'not_seen', 'unknown', 'not_looked'], 'state');
     if (!card.target_predictions.some(function (p) { return p.star_id === observation.star_id; })) fail('star_id 不属于预测卡');
     if (typeof observation.observed_at !== 'string' || !isFinite(Date.parse(observation.observed_at))) fail('observed_at 必须是有效 ISO 时间戳');
     var dark = observation.dark_adaptation_min;
@@ -381,7 +381,7 @@
 
   function analyzeCard(card, observations) {
     var rows = latestRecords((observations || []).filter(function (o) { return o.card_id === card.card_id; }));
-    var counts = { TP: 0, FP: 0, FN: 0, TN: 0, unknown: 0, invalid_condition: 0, audit_incomplete: 0 };
+    var counts = { TP: 0, FP: 0, FN: 0, TN: 0, unknown: 0, not_looked: 0, invalid_condition: 0, audit_incomplete: 0 };
     var details = [];
     card.target_predictions.forEach(function (p) {
       var candidates = rows.filter(function (o) { return o.star_id === p.star_id; });
@@ -391,6 +391,7 @@
         if (!check.conditionValid) cls = 'invalid_condition';
         else if (!check.auditComplete) cls = 'audit_incomplete';
         else if (o.state === 'unknown') cls = 'unknown';
+        else if (o.state === 'not_looked') cls = 'not_looked';
         else if (p.predicted_visible && o.state === 'seen') cls = 'TP';
         else if (p.predicted_visible && o.state === 'not_seen') cls = 'FN';
         else if (!p.predicted_visible && o.state === 'seen') cls = 'FP';
@@ -422,7 +423,8 @@
     var coverageComplete = card.target_predictions.every(function (p) {
       return rows.some(function (o) {
         var check = evaluateConditions(card, o);
-        return o.star_id === p.star_id && check.conditionValid && check.auditComplete && o.state !== 'unknown';
+        return o.star_id === p.star_id && check.conditionValid && check.auditComplete &&
+               o.state !== 'unknown' && o.state !== 'not_looked';
       });
     });
     var m1 = card.complete_window === true ? {
@@ -452,7 +454,7 @@
 
   function analyzeBatch(cards, observations) {
     var cardResults = (cards || []).map(function (card) { return analyzeCard(card, observations); });
-    var totals = { TP: 0, FP: 0, FN: 0, TN: 0, unknown: 0, invalid_condition: 0, audit_incomplete: 0 };
+    var totals = { TP: 0, FP: 0, FN: 0, TN: 0, unknown: 0, not_looked: 0, invalid_condition: 0, audit_incomplete: 0 };
     cardResults.forEach(function (r) { Object.keys(totals).forEach(function (k) { totals[k] += r.counts[k]; }); });
     var n = totals.TP + totals.FP + totals.FN + totals.TN;
     return {

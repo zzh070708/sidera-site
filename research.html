@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <title>星阑归序 · 逐星研究实验</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath fill='%23d8b25c' d='M32 4l7.6 18.2L59 24l-14.5 12.6L48.8 56 32 45.4 15.2 56l4.3-19.4L5 24l19.4-1.8z'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="research.css?v=20261128e">
+<link rel="stylesheet" href="research.css?v=20261203g">
 </head>
 <body>
 <header>
@@ -14,7 +14,7 @@
   <p>固定目标 · 预注册 · 盲测 · 逐星判定 · 人工批准复测</p>
 </header>
 <main>
-  <div id="notice" class="notice">当前为协议演示环境。演示目标与预测不是真实观测结果；真实实验须由观察者亲自记录。</div>
+  <div id="notice" class="notice">本页在未载入观测记录前，展示的是协议演示数据：目标由确定性规则从星表挑选，预测由模型计算，<b>不代表真实观测结果</b>。第 3 节之后记录的是你亲自填写的内容。</div>
   <section>
     <h2>1. 预注册批次与双点位预测卡</h2>
     <div class="grid">
@@ -48,7 +48,7 @@
       <label>目标星<select id="obsStar"></select></label>
       <label>观察者 ID<input id="observerId" placeholder="observer-A"></label>
       <label>实际观测时间（UTC）<input id="observedAt" type="datetime-local" step="1"></label>
-      <label>结果<select id="state"><option value="seen">看见</option><option value="not_seen">没看见</option><option value="unknown">不确定</option></select></label>
+      <label>结果<select id="state"><option value="seen">看见</option><option value="not_seen">没看见</option><option value="unknown">不确定（看了但认不准）</option><option value="not_looked">未扫视（没往这个方向看）</option></select></label>
       <label>云量<select id="cloud"><option value="clear">晴</option><option value="few">少云</option><option value="overcast">阴/多云</option></select></label>
       <label>月亮<select id="moon"><option value="none">无月</option><option value="some">有月</option></select></label>
       <label>暗适应（分钟）<input id="dark" type="number" min="0" value="25"></label>
@@ -68,6 +68,9 @@
     <h2>4. 确定性统计</h2>
     <button id="analyze">按当前卡统计</button><button id="analyzeAll">按全部卡统计</button>
     <div id="metrics" class="metrics"></div>
+    <div id="statsBlock"></div>
+    <pre id="statsView"></pre>
+    <p class="muted">区间为 Wilson 95%，配对检验为精确 McNemar（双侧，α=0.05）。样本量不足时区间宽度大，不作为结论；下表与判定文字均不含方向性表述。</p>
     <pre id="analysisView"></pre>
   </section>
 
@@ -87,10 +90,12 @@
     <p class="muted">记录仅保存在当前浏览器。导出文件用于留档；更正通过新记录追加，不覆盖原记录。</p>
   </section>
 </main>
-<script src="data/catalog.js?v=20261128e"></script>
-<script src="data/stars.js?v=20261128e"></script>
-<script src="core/research.js?v=20261128e"></script>
-<script src="core/predict.js?v=20261128e"></script>
-<script src="research-ui.js?v=20261128e"></script>
+<script src="data/catalog.js?v=20261203g"></script>
+<script src="data/stars.js?v=20261203g"></script>
+<script src="core/research.js?v=20261203g"></script>
+<script src="core/predict.js?v=20261203g"></script>
+<script src="core/m1.js?v=20261203g"></script>
+<script src="core/stats.js?v=20261203g"></script>
+<script src="research-ui.js?v=20261203g"></script>
 </body>
 </html>

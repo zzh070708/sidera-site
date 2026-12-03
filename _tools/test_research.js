@@ -98,6 +98,27 @@ function obs(card, starId, state, id, extra) {
   var batchAnalysis = R.analyzeBatch([card, fullCard], rows.concat(rows.map(function (r) { return Object.assign({}, r, { card_id: 'CARD-FULL' }); })));
   ok('batch.total', batchAnalysis.n_classified === 8 && batchAnalysis.sample_boundary.indexOf('独立夜晚') > 0);
 
+  /* B1：第四态 not_looked 不得进入 TP/FN/TN */
+  var nl = R.analyzeCard(card, [
+    obs(card, 'HYG v4.0:1', 'not_looked', 'NL1'),
+    obs(card, 'HYG v4.0:2', 'not_looked', 'NL2')
+  ]);
+  ok('not_looked.count', nl.counts.not_looked === 2);
+  ok('not_looked.no_tp', nl.counts.TP === 0);
+  ok('not_looked.no_fn', nl.counts.FN === 0);
+  ok('not_looked.no_tn', nl.counts.TN === 0);
+  ok('not_looked.n_classified', nl.n_classified === 0);
+
+  /* B1：全卡「未扫视」时覆盖度必须为假。（若 B1-5 未改，此处会判成 match） */
+  var nlFull = R.analyzeCard(fullCard, [
+    obs(fullCard, 'HYG v4.0:1', 'not_looked', 'NLF-1'),
+    obs(fullCard, 'HYG v4.0:2', 'not_looked', 'NLF-2'),
+    obs(fullCard, 'HYG v4.0:3', 'not_looked', 'NLF-3'),
+    obs(fullCard, 'HYG v4.0:4', 'not_looked', 'NLF-4')
+  ]);
+  ok('not_looked.coverage_false', nlFull.m1.coverage_complete === false);
+  ok('not_looked.verdict_insufficient', nlFull.m1.verdict === 'insufficient_data');
+
   var imported = R.importObservations([], [rows[0], rows[0]]);
   ok('import.exactDuplicate', imported.stats.imported === 1 && imported.stats.duplicates === 1);
   throws('import.conflict', function () { R.importObservations(imported.observations, [Object.assign({}, rows[0], { state: 'not_seen' })]); });

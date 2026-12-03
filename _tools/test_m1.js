@@ -52,7 +52,7 @@ eq('hourGap.crossMidnightDate', M1.hourGapMin(23.75, '2026-11-14T00:10', '2026-1
 /* ---------- 合格条件：一条缺口都不该有 ---------- */
 var OK = {
   cloud: 'clear', moon: 'none', darkMin: 25, method: 'point', window: 'fist', block: 'none',
-  cardHours: 22, countAt: '2026-11-13T22:10',
+  cardHours: 22, countAt: '2026-11-13T22:10', observation_date: '2026-11-13',
   place: '北京市朝阳区××小区楼下', lat: '39.9042', lon: '116.4074', coordSrc: 'gps', nelm: '5.5'
 };
 eq('OK.gaps', M1.conditionGaps(OK), []);
@@ -61,7 +61,8 @@ eq('hourGap.invalidLeapDay', M1.hourGapMin(22, '2026-02-29T22:00'), NaN);
 eq('hourGap.validLeapDay', M1.hourGapMin(22, '2028-02-29T22:00'), 0);
 eq('hourGap.invalidObservationDate', M1.hourGapMin(22, '2026-11-13T22:00', '2026-02-31'), NaN);
 eq('hourGap.trailingJunk', M1.hourGapMin(22, '2026-11-13T22:00junk'), NaN);
-has('gate.invalidCalendar', M1.conditionGaps(mut({ countAt: '2026-02-31T22:00' })), '实际计数时刻');
+has('gate.invalidCalendar', M1.conditionGaps(mut({ countAt: '2026-02-31T22:00' })), '计数日期');
+has('gate.invalidCalendarNoDate', M1.conditionGaps(mut({ countAt: '2026-02-31T22:00', observation_date: '' })), '实际计数时刻');
 has('gate.invalidObservationDate', M1.conditionGaps(mut({ observation_date: '2026-02-31' })), '计数日期');
 
 eq('OK.valid', M1.conditionsValid(OK), true);
@@ -88,6 +89,9 @@ lacks('gate.hourOk', M1.conditionGaps(mut({ countAt: '2026-11-13T22:25' })), '�
 /* 边界：恰好 30 分钟算达标，31 分钟不达标 */
 lacks('gate.hourEdge30', M1.conditionGaps(mut({ countAt: '2026-11-13T22:30' })), '计数时刻');
 has('gate.hourEdge31', M1.conditionGaps(mut({ countAt: '2026-11-13T22:31' })), '相差 31 分钟');
+/* 观测日期留空 → 日期核对被短路，次夜同一钟点能蒙过闸门。缺日期即判不可比。 */
+has('gate.noObsDate', M1.conditionGaps(mut({ observation_date: '' })), '没填观测日期');
+eq('api.noObsDateVerdict', M1.verdict(3, 3, mut({ observation_date: '' })).code, 'invalid_cond');
 /* 边界：暗适应恰好 20 分钟算达标 */
 lacks('gate.darkEdge20', M1.conditionGaps(mut({ darkMin: 20 })), '暗适应');
 /* 复核字段不得混进闸门 */

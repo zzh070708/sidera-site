@@ -81,6 +81,9 @@
     var gap = hourGapMin(c.cardHours, c.countAt, c.observation_date);
     if (isNaN(gap)) g.push(!c.countAt ? '没填实际计数时刻' :
       (c.observation_date ? '计数日期与观测日期不符或时刻无效' : '没填有效实际计数时刻'));
+    /* 缺观测日期时 hourGapMin 退化成「只比钟点」，次日同一钟点会蒙过闸门。
+       卡面钟点属于特定那一夜，没有日期就没有可比性——宁可判不可比，也不给一次「吻合」。 */
+    else if (!c.observation_date) g.push('没填观测日期，无法核对计数是否发生在卡面那一夜');
     else if (gap > HOUR_TOL) g.push('计数时刻与卡面钟点相差 ' + gap + ' 分钟');
     return g;
   }
